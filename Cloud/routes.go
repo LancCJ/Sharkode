@@ -15,6 +15,10 @@ type routeSample struct {
 	viewer, failure string
 }
 type routeMeter struct {
+	relaySpans    map[string][]deliverySpan
+	usageDay      string
+	recentRelay   map[string]time.Time
+	usage         map[string]relayTotals
 	opens         map[string]openingState
 	pruneOpen     time.Time
 	openingDay    string
@@ -61,15 +65,27 @@ func (g *gateway) flushRoute() {
 		m.timer.Stop()
 		m.timer = nil
 	}
+	usage := m.usage
+	m.usage = nil
 	batch := m.pending
 	m.pending = nil
 	daily := m.daily
 	m.daily = nil
 	m.Unlock()
-	if len(batch) == 0 {
+	if len(batch) == 0 && len(usage) == 0 && len(daily) == 0 {
 		return
 	}
 	err := g.biz.db.Update(func(t *bolt.Tx) error {
+		for key, delta := range usage {
+			var old relayTotals
+			if e := load(t, "counts", key, &old); e != nil {
+				return e
+			}
+			old.merge(delta)
+			if e := save(t, "counts", key, old); e != nil {
+				return e
+			}
+		}
 		for _, p := range daily {
 			if err := storeProbe(t, p); err != nil {
 				return err
@@ -84,6 +100,15 @@ func (g *gateway) flushRoute() {
 	})
 	if err != nil {
 		m.Lock()
+		if m.usage == nil {
+			m.usage = usage
+		} else {
+			for key, d := range usage {
+				v := m.usage[key]
+				v.merge(d)
+				m.usage[key] = v
+			}
+		}
 		m.daily = append(daily, m.daily...)
 		if m.pending == nil {
 			m.pending = batch
@@ -121,6 +146,11 @@ func (g *gateway) routeEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("session")
 	phase := r.PathValue("phase")
+	if phase == "interaction" && deviceOK.MatchString(id) {
+		g.tallyRelay(u, r.PathValue("device"), 0, true, time.Now())
+		w.WriteHeader(204)
+		return
+	}
 	if phase == "experience" {
 		g.openingEvent(w, r, u, id)
 		return

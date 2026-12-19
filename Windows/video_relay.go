@@ -108,7 +108,7 @@ func (p profile) relayVideo(parent context.Context, h *host, s *peerSession, req
 	s.Unlock()
 	go func() {
 		defer cancel()
-		conn, _, e := websocket.DefaultDialer.DialContext(ctx, u.String(), http.Header{"Authorization": {"Bearer " + p.Token}, "X-Sharkode-Meter": {"1"}, "X-Sharkode-Client": {"Windows/" + releaseVersion + "/" + releaseBuild}, "X-Sharkode-Peer": {"yes"}, "X-Sharkode-Encoder": {localEncoder.status()}})
+		conn, handshake, e := websocket.DefaultDialer.DialContext(ctx, u.String(), http.Header{"Authorization": {"Bearer " + p.Token}, "X-Sharkode-Meter": {"1"}, "X-Sharkode-Client": {"Windows/" + releaseVersion + "/" + releaseBuild}, "X-Sharkode-Peer": {"yes"}, "X-Sharkode-Encoder": {localEncoder.status()}})
 		if e != nil {
 			return
 		}
@@ -186,7 +186,7 @@ func (p profile) relayVideo(parent context.Context, h *host, s *peerSession, req
 				at, found := ids[strings.ToLower(a.Frame)]
 				mu.Unlock()
 				ack := object{"_0": a.ID}
-				if found && time.Since(at) < 5*time.Second && len(a.Gesture) == 1 && (a.Gesture["padRelative"] != nil || a.Gesture["pointerMove"] != nil || a.Gesture["click"] != nil || a.Gesture["scrollPixels"] != nil || a.Gesture["scrollToBottom"] != nil) {
+				if found && time.Since(at) < 5*time.Second && len(a.Gesture) == 1 && (a.Gesture["padRelative"] != nil || a.Gesture["pointerMove"] != nil || a.Gesture["click"] != nil || a.Gesture["scrollPixels"] != nil) {
 					out := h.handle(map[string]json.RawMessage{"control": data})
 					if r, ok := out["rejected"].(object); ok {
 						ack["_1"] = r["_0"]
@@ -202,7 +202,8 @@ func (p profile) relayVideo(parent context.Context, h *host, s *peerSession, req
 		auto := args.Quality == "" || args.Quality == "auto"
 		for ctx.Err() == nil {
 			mu.Lock()
-			low := auto && window.budget.low
+			economy := auto && handshake.Header.Get("X-Sharkode-Relay-Profile") == "economy"
+			low := economy || (auto && window.budget.low)
 			mu.Unlock()
 			video := (mediaRequest{Quality: args.Quality, CompactVideo: true, PaceVideo: true}).videoContext(context.WithValue(ctx, relayCaptureKey{}, true))
 			if auto {
@@ -219,7 +220,7 @@ func (p profile) relayVideo(parent context.Context, h *host, s *peerSession, req
 				}
 				frame["avcPayload"] = b
 				mu.Lock()
-				if auto && low != window.budget.low {
+				if auto && !economy && low != window.budget.low {
 					mu.Unlock()
 					reconfigure = true
 					return context.Canceled

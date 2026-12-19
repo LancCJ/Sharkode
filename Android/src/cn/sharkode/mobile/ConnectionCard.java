@@ -61,6 +61,7 @@ final class ConnectionCard extends LinearLayout {
         title.setText(finished?"画面已连接":connected?"正在等待首帧":initial);
         for(int i=0;i<5;i++){
             int p=phases[i];
+            if("mesh".equals(KEYS[i]))((View)labels[i].getParent()).setVisibility(p==0?View.GONE:View.VISIBLE);
             String state=p==1?"×  未连通":p==2?"探测中…":p==3?"✓ 可用":p==4?"✓ 已连接":
                 p==5?"不可用":i==4?"— 备用":connected||finished?"— 未使用":"— 待探测";
             labels[i].setText((ms[i]>0?ms[i]+" ms   ":"")+state);

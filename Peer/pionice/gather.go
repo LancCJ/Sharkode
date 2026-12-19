@@ -957,6 +957,17 @@ func (a *Agent) gatherCandidatesSrflx(
 		if policy, ok := a.net.(interface{ ShortSTUNRetry(string) bool }); ok {
 			transaction.ShortRetry = policy.ShortSTUNRetry(url.String())
 		}
+		// Resolve the alternate in parallel, using only a locally approved
+		// lease. Neither slow DNS nor a lost response shortens primary discovery.
+		if witness, ok := a.net.(interface{ MappingWitness() *net.UDPAddr }); ok && verify != nil && transaction.ShortRetry && a.stunGatherTimeout >= 2*time.Second {
+			ready := make(chan *net.UDPAddr, 1)
+			transaction.Alternate = ready
+			go func() {
+				if alt := witness.MappingWitness(); alt != nil && !shouldFilterLocationTracked(alt.IP) && matchesSTUNFamily(network, alt) && alt.String() != serverAddr.String() {
+					ready <- alt
+				}
+			}()
+		}
 		xorAddr, err := transaction.RunPacketConn(ctx, conn, serverAddr, a.stunGatherTimeout)
 		if err != nil {
 			closeConnAndLog(conn, a.log, "failed to get server reflexive address %s %s: %v", network, url, err)

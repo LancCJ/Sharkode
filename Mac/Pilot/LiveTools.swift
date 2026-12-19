@@ -36,6 +36,7 @@ import AppKit
   var open: ((String) async throws -> DesktopSurface)?
   var display: (String) -> Void = { _ in }
   var lastFrame: Data?
+  private var capturedWindow: WindowRef?
   private(set) var generation = 0
   private var lastStep: (DesktopStep, PilotFrame)?
   func reset() {
@@ -64,6 +65,7 @@ import AppKit
     }
     try Task.checkCancellation()
     guard surface === mac, driver === mac.driver, driver.valid() else { return nil }
+    capturedWindow = driver.ref
     return try Self.jpeg(image)
   }
   private func locate(_ title: String, _ frame: PilotFrame) async throws -> DesktopStep? {
@@ -108,7 +110,13 @@ import AppKit
     }
     guard ["act", "find", "check"].contains(name) else { throw invalid }
     guard let surface else { throw LabError("暂无可用窗口，请按用户要求打开应用。") }
-    let frame = try await surface.read()
+    let frame: PilotFrame
+    if name == "act", args["action"] as? String == "point", let mac = surface as? MacSurface {
+      guard let lastFrame, capturedWindow == mac.driver.ref else { throw LabError("请先等待目标窗口的画面。") }
+      frame = PilotFrame(items: [], image: lastFrame, window: capturedWindow)
+    } else {
+      frame = try await surface.read()
+    }
     try Task.checkCancellation()
     if name == "find" {
       if (args["target"] as? String ?? "").isEmpty {
@@ -130,13 +138,7 @@ import AppKit
       guard ["point", "type", "scroll", "key", "layout"].contains(verb) else { throw invalid }
       let data = try JSONEncoder().encode(["action": verb, "value": value])
       step = try DesktopStep.decode(String(decoding: data, as: UTF8.self))
-      if case .point(let x, let y) = step {
-        guard let png = frame.image, let lastFrame,
-          try MacSurface.region(Self.jpeg(png), x, y) == MacSurface.region(lastFrame, x, y)
-        else {
-          throw LabError("定位画面已变，请查找标签或等待下一帧。")
-        }
-      }
+      if case .point = step, frame.image == nil { throw LabError("没有图像。") }
     }
     if let (previous, old) = lastStep,
       try step.isReplay(of: previous, in: frame, after: old)

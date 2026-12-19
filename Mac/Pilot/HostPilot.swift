@@ -78,6 +78,7 @@
     @State private var loaded = false
     @State private var missing = [PilotPermission]()
     @State private var settings = false
+    @AppStorage("host.pilot.showBadge") private var showBadge = true
     @State private var liveSettings = false
     @State private var speech = false
     @State private var error = ""
@@ -98,8 +99,10 @@
           Menu {
             Button("视觉模型") { settings = true }
             Button("Gemini Live（可选）") { liveSettings = true }
+            Divider()
+            Toggle("切到其他应用时显示状态", isOn: $showBadge)
           } label: {
-            Label("模型配置", systemImage: "slider.horizontal.3")
+            Label("设置", systemImage: "slider.horizontal.3")
           }.fixedSize()
             .disabled(live.active || live.listening || live.requesting || live.demo)
           Button("完成") {
@@ -108,7 +111,7 @@
           }
         }.padding(.horizontal, 22).padding(.top, 18)
         if ready {
-          LivePanel(live: live, speechSettings: $speech)
+          LivePanel(live: live, speechSettings: $speech, showBadge: showBadge)
         } else if loaded {
           VStack(alignment: .leading, spacing: 15) {
             Text("启用语音控制").font(.headline)
@@ -185,6 +188,35 @@
             let state =
               "Pilot ready=\(ready) cloudSpeech=\(live.cloudListening) visual=\(live.continuous) live=\(live.usingLive) missing=\(missing.count)\n"
             FileHandle.standardOutput.write(Data(state.utf8))
+            if ready, CommandLine.arguments.contains("--pilot-compact"), !PilotModelProbe.ranCompact
+            {
+              PilotModelProbe.ranCompact = true
+              await PilotModelProbe.awaitPanel(live)
+              live.compactPanel()
+              try? await Task.sleep(for: .milliseconds(250))
+              let shown = live.compact.window?.isVisible == true
+              FileHandle.standardOutput.write(Data(("Pilot compact active=\(shown)\n").utf8))
+            }
+            if ready, CommandLine.arguments.contains("--pilot-test-compact"),
+              !PilotModelProbe.ranCompact
+            {
+              PilotModelProbe.ranCompact = true
+              await PilotModelProbe.awaitPanel(live)
+              let sheet = live.panel
+              let parent = sheet?.sheetParent ?? sheet
+              live.compactPanel()
+              try? await Task.sleep(for: .milliseconds(450))
+              let visible = live.compact.window?.isVisible == true
+              let hidden = parent?.isVisible == false && sheet?.isVisible == false
+              live.expandPanel()
+              try? await Task.sleep(for: .milliseconds(400))
+              let restored =
+                parent?.isVisible == true && sheet?.isVisible == true && !live.compactMode
+              FileHandle.standardOutput.write(
+                Data(
+                  ("Pilot compact visible=\(visible) hidden=\(hidden) restored=\(restored)\n").utf8)
+              )
+            }
             if CommandLine.arguments.contains("--pilot-test-speech"), !PilotModelProbe.ranSpeech {
               PilotModelProbe.ranSpeech = true
               do {
@@ -196,6 +228,17 @@
               } catch {
                 let reason = (error as? LabError)?.message ?? "unavailable"
                 FileHandle.standardOutput.write(Data(("Pilot synthetic " + reason + "\n").utf8))
+              }
+            }
+            if ready, CommandLine.arguments.contains("--pilot-test-targets"),
+              !PilotModelProbe.ranTargets
+            {
+              PilotModelProbe.ranTargets = true
+              let w = live.writer
+              if let service = try? Service(
+                address: w.address, model: w.model, key: w.key, wire: w.wire, stream: w.stream)
+              {
+                await PilotModelProbe.targets(service)
               }
             }
             if ready, CommandLine.arguments.contains("--pilot-test-navigation"),
@@ -217,6 +260,9 @@
                 let w = live.writer
                 let service = try Service(
                   address: w.address, model: w.model, key: w.key, wire: w.wire, stream: w.stream)
+                let follow = try? await PilotModelProbe.checkReference(service)
+                FileHandle.standardOutput.write(
+                  Data(("Pilot synthetic " + (follow ?? "reference unavailable") + "\n").utf8))
                 let summary = try await PilotModelProbe.checkTurn(service)
                 FileHandle.standardOutput.write(Data(("Pilot synthetic " + summary + "\n").utf8))
               } catch {
@@ -253,6 +299,14 @@
   @MainActor enum PilotModelProbe {
     // Development-only end-to-end probe, never uses the microphone or runs
     // recognized text. Generate a fixed sentence locally without playback.
+    static var ranCompact = false
+    static func awaitPanel(_ live: LiveControl) async {
+      for _ in 0..<50 {
+        if live.panel?.isVisible == true && live.panel?.sheetParent != nil { break }
+        try? await Task.sleep(for: .milliseconds(50))
+      }
+      try? await Task.sleep(for: .milliseconds(300))
+    }
     static var ranSpeech = false
     static func speech(_ token: String) async throws -> String {
       let file = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -308,6 +362,91 @@
       }
       return "speech PASS bound=true first=\(first) clip=\(duration) final=\(final)"
     }
+    // Generated windows only. This test cannot post events or read desktop content.
+    static var ranTargets = false
+    final class TargetTrial: DesktopSurface {
+      let name = "Canvas"
+      let media: Bool
+      let names = ["春潮", "夜航", "山谷"].shuffled()
+      var count = 0
+      var first = Int.random(in: 15...75)
+      var scene: PilotFrame?
+      init(media: Bool) { self.media = media }
+      func read() async throws -> PilotFrame {
+        if let scene { return scene }
+        var items = [PilotFrame.Item]()
+        let image = NSImage(size: NSSize(width: 600, height: 300))
+        image.lockFocus()
+        NSColor.white.setFill()
+        NSRect(x: 0, y: 0, width: 600, height: 300).fill()
+        for (i, label) in names.enumerated() {
+          let y = CGFloat(225 - i * 75)
+          let on = count > 0 && label == "夜航"
+          if !media && on {
+            NSColor(white: 0.83, alpha: 1).setFill()
+            NSRect(x: 20, y: y - 23, width: 160, height: 46).fill()
+          }
+          (label as NSString).draw(
+            at: NSPoint(x: 90, y: y - 12),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 20), .foregroundColor: NSColor.black])
+          items.append(
+            .init(
+              id: first + i, role: media ? "visual" : "AXRow", label: label,
+              center: [181, (i + 1) * 250], selected: media ? nil : on))
+          guard media else { continue }
+          NSColor.black.setFill()
+          if on {
+            for x in [42, 53] { NSRect(x: CGFloat(x), y: y - 10, width: 5, height: 20).fill() }
+          } else {
+            let triangle = NSBezierPath()
+            triangle.move(to: CGPoint(x: 42, y: y - 11))
+            triangle.line(to: CGPoint(x: 42, y: y + 11))
+            triangle.line(to: CGPoint(x: 60, y: y))
+            triangle.close()
+            triangle.fill()
+          }
+        }
+        image.unlockFocus()
+        guard let data = image.tiffRepresentation,
+          let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+        else { throw LabError("test image") }
+        if media {
+          for glyph in PlaybackGlyph.detect(png) {
+            items.append(
+              .init(
+                id: first + items.count, role: glyph.pause ? "visualPause" : "visualPlay",
+                label: glyph.pause ? "暂停候选" : "播放候选", center: [glyph.x, glyph.y]))
+          }
+        }
+        let result = PilotFrame(items: items, image: png)
+        scene = result
+        return result
+      }
+      func perform(_ step: DesktopStep, in frame: PilotFrame) async throws {
+        guard count == 0, let row = names.firstIndex(of: "夜航"), let item = frame.target(step),
+          item.near([media ? 84 : 181, (row + 1) * 250], dx: 24, dy: 35),
+          media ? item.playButton : item.label == "夜航"
+        else { throw LabError("unexpected test action") }
+        count += 1
+        scene = nil
+      }
+    }
+    static func targets(_ api: Service) async {
+      for media in [true, false] {
+        let demo = TargetTrial(media: media)
+        var verified = false
+        var plans = 0
+        do {
+          let result = try await DesktopLoop.run(
+            goal: media ? "帮我播放夜航" : "切换到夜航会话", surface: demo, service: api, onPlan: { plans += 1 },
+            progress: { _ in })
+          verified = demo.count == 1 && result.contains(media ? "暂停键" : "已切换")
+        } catch {}
+        let message =
+          "Pilot targets media=\(media) clicks=\(demo.count) plans=\(plans) verified=\(verified)\n"
+        FileHandle.standardOutput.write(Data(message.utf8))
+      }
+    }
     static var ranNavigation = false
     // No input from the real desktop. Require three correct transitions on
     // freshly randomized controls, and record only aggregate timings.
@@ -318,9 +457,11 @@
       private var scene: PilotFrame?
       private(set) var usedVision = false
       let began = ContinuousClock.now
-      var first: Duration?
+      private(set) var stepTimes = [Duration]()
+      private(set) var renderTimes = [Duration]()
       func read() async throws -> PilotFrame {
         if let scene { return scene }
+        let rendering = ContinuousClock.now
         let labels = [
           ["新建", "最近使用", "设置", "打开文件"],
           ["工作表", "文字稿", "幻灯片", "流程图"],
@@ -371,11 +512,12 @@
         nextID = target.id
         let frame = PilotFrame(items: items, image: png)
         scene = frame
+        renderTimes.append(rendering.duration(to: .now))
         return frame
       }
       func perform(_ step: DesktopStep, in frame: PilotFrame) async throws {
         guard index < 3, step == .click(nextID) else { throw LabError("wrong control") }
-        if first == nil { first = began.duration(to: .now) }
+        stepTimes.append(began.duration(to: .now))
         scene = nil
         index += 1
       }
@@ -385,23 +527,33 @@
         FileHandle.standardOutput.write(Data(("Pilot navigation " + s + "\n").utf8))
       }
       let slug = api.model.lowercased().filter { $0.isLetter || $0.isNumber || "-._".contains($0) }
-      report("model=\(String(slug.prefix(48))) protocol=\(api.wire.rawValue) stream=\(api.stream)")
+      report(
+        "model=\(String(slug.prefix(48))) protocol=\(api.wire.rawValue) stream=\(api.stream) navigation=\(api.navigationRequest().navigationMode.rawValue)"
+      )
       let start = ContinuousClock.now
       do {
         try await check(api) { _ in }
         report("image=PASS elapsed=\(start.duration(to:.now))")
       } catch { report("image=failed elapsed=\(start.duration(to:.now))") }
       let desk = NewDocument()
+      var plans = 0
       var verified = false
       do {
         let result = try await DesktopLoop.run(
           goal: "我想弄个一行一列能算数记账的那种，帮我从头建个空的就行，别用模板。", surface: desk, service: api, afterLaunch: true,
-          progress: { _ in }
+          onPlan: { plans += 1 }, progress: { _ in }
         )
         verified = desk.index == 3 && result.contains("已在")
       } catch {}
+      let elapsed = desk.began.duration(to: .now)
+      var previous = Duration.zero
+      for (index, time) in desk.stepTimes.enumerated() {
+        report("step=\(index + 1) wait=\(time - previous) render=\(desk.renderTimes[index])")
+        previous = time
+      }
+      if desk.index == 3 { report("verify=\(elapsed - previous)") }
       report(
-        "end verified=\(verified) steps=\(desk.index) ocr=\(desk.usedVision) first=\(String(describing:desk.first)) total=\(desk.began.duration(to:.now))"
+        "end verified=\(verified) steps=\(desk.index) plans=\(plans) ocr=\(desk.usedVision) first=\(String(describing:desk.stepTimes.first)) total=\(elapsed)"
       )
     }
     static var ranTurn = false
@@ -437,6 +589,44 @@
         })
       guard surface.changed, result.contains("右栏第 3 项") else { throw LabError("未验证结果") }
       return "self-correction PASS phases=\(calls) total=\(start.duration(to:.now))"
+    }
+
+    // Only the prior target, not its old ID or its position in the list,
+    // disambiguates which pair of buttons the second turn refers to.
+    private final class ReferencePane: DesktopSurface {
+      let name = "Gallery"
+      let window = WindowRef(id: 67, pid: 42, box: .zero, name: "Gallery", bundle: "test.gallery")
+      let row = Int.random(in: 0...1)
+      let ids = Array((21...89).shuffled().prefix(4))
+      var clicked = false
+      func scene(first: Bool) -> PilotFrame {
+        var items = ["雨林", "星空", "海岸", "山丘"].enumerated().map { i, label in
+          PilotFrame.Item(
+            id: first ? i + 1 : ids[i], role: "AXButton", label: label,
+            center: [i % 2 == 0 ? 260 : 740, i < 2 ? 220 : 680])
+        }
+        if clicked { items.append(.init(id: 99, role: "text", label: "预览详情已打开")) }
+        return PilotFrame(items: items.shuffled(), image: nil, window: window)
+      }
+      func read() async throws -> PilotFrame { scene(first: false) }
+      func perform(_ step: DesktopStep, in frame: PilotFrame) async throws {
+        guard !clicked, step == .click(ids[row * 2 + 1]) else { throw LabError("未命中") }
+        clicked = true
+      }
+    }
+    static func checkReference(_ service: Service) async throws -> String {
+      let surface = ReferencePane()
+      let prior = PilotTurn(window: surface.window, goal: "先帮我点一个风景预览", time: .now)
+      let ref = PilotAnchor(.click(surface.row * 2 + 1), in: surface.scene(first: true))
+      var plans = 0
+      let start = ContinuousClock.now
+      let result = try await DesktopLoop.run(
+        goal: "换成它右边那个，别换行。看到预览详情已打开就停。",
+        surface: surface, service: service, context: prior.context(for: surface.window),
+        anchor: ref,
+        onPlan: { plans += 1 }, progress: { _ in })
+      guard surface.clicked, result.contains("预览详情已打开") else { throw LabError("未核对") }
+      return "reference PASS plans=\(plans) total=\(start.duration(to:.now))"
     }
 
     // Check only the Freefall-compatible Realtime handshake on the exact
@@ -662,4 +852,298 @@
       } catch { self.error = error.localizedDescription }
     }
   }
+
+  // Remote Pilot uses the existing, paired mic data channel. A mode is bound
+  // to one connection, each press has its own ID and numbered PCM frames.
+  struct PilotPress {
+    let id: Data
+    private(set) var frames = 0
+    private(set) var last = ContinuousClock.now
+    mutating func append(_ packet: Data) -> Data? {
+      guard packet.count == 661, packet.first == 28, Data(packet[1..<17]) == id,
+        frames < 3000, Self.index(packet) == frames
+      else { return nil }
+      frames += 1
+      last = .now
+      return Data(packet.suffix(640))
+    }
+    func complete(_ packet: Data) -> Bool {
+      packet.count == 21 && packet.first == 23 && Data(packet[1..<17]) == id && frames > 0
+        && Self.index(packet) == frames
+    }
+    static func index(_ packet: Data) -> Int {
+      packet[17..<21].reduce(0) { $0 * 256 + Int($1) }
+    }
+  }
+
+  // The preference expresses intent. It never grants a new device access.
+  struct PilotSetupState {
+    let model: Bool
+    let screen: Bool
+    let input: Bool
+    let paired: Bool
+    let connected: Bool
+    let audio: Bool
+    var remaining: Int { [model, screen, input, paired, connected, audio].filter { !$0 }.count }
+    var ready: Bool { remaining == 0 }
+    static func audioAuthorized(all: Bool, remembered: Data?, current: Data?) -> Bool {
+      if let remembered { return current == nil || current == remembered }
+      return all
+    }
+  }
+
+  @MainActor final class RemotePilot: ObservableObject {
+    static let shared = RemotePilot()
+    private static let key = "host.pilot.remote.v1"
+    private let defaults: UserDefaults
+    private let modelKey: String
+    private let endpoint: URL
+    private let systemAccess: () -> Bool
+    private let dispatch: @MainActor (LiveControl, String) -> Void
+    init(
+      defaults: UserDefaults = .standard, modelKey: String = PilotStore.model,
+      endpoint: URL = SpeechGateway.server,
+      systemAccess: @escaping () -> Bool = {
+        AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
+      },
+      dispatch: @escaping @MainActor (LiveControl, String) -> Void = { control, text in
+        control.receive(text, final: true)
+      }
+    ) {
+      self.defaults = defaults
+      self.modelKey = modelKey
+      self.endpoint = endpoint
+      self.dispatch = dispatch
+      self.systemAccess = systemAccess
+      allowed = defaults.object(forKey: Self.key) == nil || defaults.bool(forKey: Self.key)
+    }
+    @Published private(set) var allowed: Bool
+    @Published private(set) var owner: UUID?
+    @Published private(set) var phase = ""
+    @Published private(set) var shortcut = ""
+    private var mode = Data()
+    private var press: PilotPress?
+    private var finalizing = false
+    private var seen = Set<Data>()
+    private var releasedAt = ContinuousClock.now
+    private var lastContact = ContinuousClock.now
+    private var live: LiveControl?
+    private var failure: String?
+    private var failureAt = ContinuousClock.now
+    private var badge = PilotBadgePanel()
+    private var lastBadge: PilotBadge?
+    private let speech = CloudSpeech()
+    private var token: String?
+    private var validator: (() -> Bool)?
+    func allow(_ value: Bool) {
+      allowed = value
+      defaults.set(value, forKey: Self.key)
+      if !value { close() }
+    }
+    func close(_ channel: UUID? = nil) {
+      guard owner != nil, channel == nil || owner == channel else { return }
+      owner = nil
+      validator = nil
+      speech.stop()
+      live?.remoteStop = nil
+      live?.teardown()
+      live = nil
+      token = nil
+      press = nil
+      finalizing = false
+      mode = Data()
+      seen.removeAll()
+      failure = nil
+      phase = ""
+      shortcut = ""
+      badge.show(nil)
+      lastBadge = nil
+    }
+    private func abort(_ message: String?) {
+      speech.stop()
+      press = nil
+      finalizing = false
+      failure = message
+      failureAt = .now
+    }
+    private func tick() {
+      guard let live else { return }
+      guard validator?() == true, lastContact.duration(to: .now) < .seconds(8) else {
+        close()
+        return
+      }
+      if let press,
+        press.last.duration(to: .now) > (finalizing ? .seconds(12) : .seconds(2))
+      {
+        abort("声音中断，请重说")
+      }
+      if failure != nil && failureAt.duration(to: .now) > .seconds(5) { failure = nil }
+      let indicator: PilotSignal =
+        failure != nil
+        ? .failed : press != nil ? (finalizing ? .transcribing : .listening) : live.signal
+      // Show the paired phone immediately, without activating a control window.
+      let connected = failure == nil && press == nil && !live.active && !live.hasResult
+        && indicator != .needsInput
+      let signal: PilotSignal = connected ? .connected : indicator
+      let text = failure ?? signal.title
+      if phase != text { phase = text }
+      let next = PilotBadge(
+        signal: signal, count: live.active ? live.performedSteps : 0,
+        started: live.active ? live.startedAt : nil)
+      if next != lastBadge {
+        badge.show(next)
+        lastBadge = next
+      }
+    }
+    func poll(_ channel: UUID) {
+      if channel == owner { tick() }
+    }
+    private func start(
+      _ channel: UUID, _ id: Data, credential: String?, permission: @escaping () -> Bool
+    ) -> UInt8 {
+      guard allowed, systemAccess() else { return 25 }
+      guard permission() else { return 4 }
+      if let owner { return owner == channel && id == mode ? 21 : 27 }
+      let control = LiveControl()
+      do { try PilotStore.restore(control, modelKey: modelKey, defaults: defaults) } catch {
+        return 26
+      }
+      guard control.continuous, control.vision, control.interpret else { return 26 }
+      control.setup()
+      guard control.hotkey else {
+        control.teardown()
+        return 27
+      }
+      control.remoteStop = { [weak self] in self?.close(channel) }
+      shortcut = control.hotkeyText
+      validator = permission
+      token = credential
+      live = control
+      owner = channel
+      mode = id
+      lastContact = .now
+      tick()
+      return 21
+    }
+    private func begin(_ id: Data) -> UInt8 {
+      guard systemAccess() else {
+        close()
+        return 25
+      }
+      guard let live, !seen.contains(id), seen.count < 2048,
+        let format = AVAudioFormat(
+          commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: false)
+      else { return 29 }
+      seen.insert(id)
+      // Pressing again interrupts work; a partial transcript never executes.
+      live.pauseForRemoteSpeech()
+      abort(nil)
+      press = PilotPress(id: id)
+      do {
+        _ = try speech.start(
+          format: format, pushToTalk: true, deviceToken: token, server: endpoint,
+          words: { [weak self] text, final in
+            guard let self, self.press?.id == id else { return }
+            self.tick()
+            guard self.press?.id == id, let control = self.live else { return }
+            if !final {
+              if !text.isEmpty { control.captions.transcript(text) }
+              return
+            }
+            guard self.finalizing else { return }
+            PilotTiming.record("speechFinal", since: self.releasedAt)
+            self.finalizing = false
+            self.press = nil
+            guard !Command.trim(text).isEmpty else {
+              self.abort("没听清，请重说")
+              return
+            }
+            if Command.stopPhrase(text) {
+              self.close()
+              return
+            }
+            guard self.systemAccess() else {
+              self.close()
+              return
+            }
+            self.dispatch(control, text)
+          },
+          failed: { [weak self] reason in
+            if self?.press?.id == id { self?.abort(reason) }
+          })
+      } catch {
+        abort("听写不可用")
+        return 29
+      }
+      tick()
+      return 2
+    }
+    func handle(
+      _ packet: Data, channel: UUID, display: String = "$main-display", credential: @autoclosure () -> String?,
+      permission: @escaping () -> Bool
+    ) -> Data? {
+      guard packet.count >= 17, let code = packet.first else { return nil }
+      let id = Data(packet[1..<17])
+      func reply(_ kind: UInt8) -> Data { Data([kind]) + id }
+      if code == 20 && packet.count == 17 {
+        let result = start(channel, id, credential: credential(), permission: permission)
+        if result == 21 { live?.remoteDisplay(display) }
+        return reply(result)
+      }
+      guard owner == channel else { return code == 31 || code == 22 ? reply(30) : nil }
+      if code == 24, packet.count == 17, id == mode {
+        close(channel)
+        return nil
+      }
+      guard permission(), allowed else {
+        close(channel)
+        return reply(4)
+      }
+      if code == 31, id == mode, packet.count == 17 {
+        if live?.captions.display != display { live?.remoteDisplay(display) }
+        lastContact = .now
+        tick()
+        guard let live else { return reply(30) }
+        if let failure { return reply(35) + Data(failure.prefix(100).utf8) }
+        if press != nil || live.active { return reply(33) }
+        if live.signal == .needsInput { return reply(36) + Data(live.status.prefix(100).utf8) }
+        if live.hasResult {
+          return live.error ? reply(35) + Data(live.status.prefix(100).utf8) : reply(34)
+        }
+        return reply(32)
+      }
+      if code == 22, packet.count == 33, Data(packet.suffix(16)) == mode {
+        lastContact = .now
+        return reply(begin(id))
+      }
+      guard press?.id == id else {
+        // A cloud failure can end the turn between packets. Stop the phone
+        // promptly instead of making it time out waiting for an audio ACK.
+        if code == 28, press == nil, failure != nil, seen.contains(id) { return reply(29) }
+        return nil
+      }
+      if code == 3 {
+        abort(nil)
+        return nil
+      }
+      guard !finalizing else { return nil }
+      if code == 23 {
+        guard press?.complete(packet) == true, speech.pushPacket(Data()) else {
+          abort("语音不完整，请重说")
+          return reply(29)
+        }
+        releasedAt = .now
+        finalizing = true
+      } else if code == 28 {
+        guard let audio = press?.append(packet), speech.pushPacket(audio) else {
+          abort("语音不完整，请重说")
+          return reply(29)
+        }
+        lastContact = .now
+        if let press, press.frames % 4 == 1 { return reply(9) }
+      }
+      return nil
+    }
+  }
+
 #endif

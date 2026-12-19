@@ -98,7 +98,11 @@ func (g *gateway) overview(span int, end time.Time) (any, error) {
 			for key, value := range snapshot {
 				row[key] = value
 			}
-			for _, k := range append([]string{"attempt", "direct", "ws", "rpc", "picked", "pickupUs", "replied", "replyUs", "pickupTimeout", "replyTimeout"}, probeFields...) {
+			fields := []string{"attempt", "direct", "ws", "rpc", "picked", "pickupUs", "replied", "replyUs", "pickupTimeout", "replyTimeout"}
+			for _, group := range []string{"httpPoll", "httpPicture", "httpCall", "httpUpdates", "httpRoute", "httpOther"} {
+				fields = append(fields, group+"Count", group+"Bytes")
+			}
+			for _, k := range append(fields, probeFields...) {
 				n, e := counter(t, "/transport/"+d+"/"+k)
 				if e != nil {
 					return e
@@ -122,6 +126,13 @@ func (g *gateway) overview(span int, end time.Time) (any, error) {
 			}
 			if len(opened) > 0 {
 				row["experience"] = opened
+			}
+			slots, err := readTransportGroups(t, d, "open15")
+			if err != nil {
+				return err
+			}
+			if len(slots) > 0 {
+				row["openSlots"] = slots
 			}
 			days = append(days, row)
 		}
@@ -376,7 +387,16 @@ func (g *gateway) adminHandler() http.Handler {
 		if details && g.biz != nil {
 			relays := live["relays"].([]relayRow)
 			rows := append(relays, live["directs"].([]relayRow)...)
-			if err := g.biz.db.View(func(tx *bolt.Tx) error { return enrichRelays(tx, rows) }); err != nil {
+			if err := g.biz.db.View(func(tx *bolt.Tx) error {
+				for i := range rows {
+					t, e := g.relayTotals(tx, rows[i].user)
+					if e != nil {
+						return e
+					}
+					rows[i].Today = t
+				}
+				return enrichRelays(tx, rows)
+			}); err != nil {
 				w.WriteHeader(500)
 				return
 			}

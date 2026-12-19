@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 func TestExtendedDisplays(t *testing.T) {
 	portrait := monitor{17, "$display-1", false, 1920, 0, 1080, 1920}
@@ -34,5 +38,49 @@ func TestRelativePoint(t *testing.T) {
 		if x, y := relativePoint(b, p.x, p.y); x != p.px || y != p.py {
 			t.Fatal(x, y)
 		}
+	}
+}
+
+func TestLidHandoff(t *testing.T) {
+	for _, target := range []string{mainDisplay, "$display-1", "app/1"} {
+		calls := 0
+		err := followPrimary(context.Background(), target, func() error {
+			calls++
+			if calls == 1 {
+				return errDisplayTransition
+			}
+			return nil
+		})
+		if target == mainDisplay {
+			if err != nil || calls != 2 {
+				t.Fatal("primary did not resume")
+			}
+		} else if calls != 1 || err != errDisplayTransition {
+			t.Fatal("target expanded")
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	if followPrimary(ctx, mainDisplay, func() error { cancel(); return errDisplayTransition }) != context.Canceled {
+		t.Fatal("cancellation")
+	}
+	denial := errors.New("locked")
+	if followPrimary(context.Background(), mainDisplay, func() error { return denial }) != denial {
+		t.Fatal("access denied")
+	}
+}
+
+func TestPrimaryGrab(t *testing.T) {
+	m := monitor{42, "$display-1", true, 0, 0, 1920, 1080}
+	if args, ok := primaryGrab(mainDisplay, m); !ok || args[9] != "1920x1080" {
+		t.Fatal(args)
+	}
+	for _, key := range []string{"app/abc", m.id, ""} {
+		if _, ok := primaryGrab(key, m); ok {
+			t.Fatal(key)
+		}
+	}
+	m.left = -800
+	if _, ok := primaryGrab(mainDisplay, m); ok {
+		t.Fatal("secondary desktop")
 	}
 }

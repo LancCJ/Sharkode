@@ -106,7 +106,7 @@ final class OpeningTrace {
         String event=direct?"visible":"relayVisible";
         if(seen.contains(event))return;
         mark(event);
-        if(shown<0){shown=now;app.main.removeCallbacks(expire);app.main.postDelayed(expire,30000);}
+        if(shown<0){shown=now;mark("outcome");app.main.removeCallbacks(expire);app.main.postDelayed(expire,30000);}
         flush();
     }
     private synchronized void expire(){
@@ -122,8 +122,9 @@ final class OpeningTrace {
         if(closed)return;
         settleInteraction(SystemClock.elapsedRealtime());
         app.main.removeCallbacks(expire);
-        if(shown<0&&!seen.contains("timeout")&&!seen.contains("denied"))mark("cancel");
-        if(shown<0&&seen.contains("frame"))mark("renderUnknown");
+        if(shown<0&&!seen.contains("timeout")&&!seen.contains("denied")&&!seen.contains("decodeError")&&!seen.contains("captureError"))mark("cancel");
+        if(shown<0&&seen.contains("frame")&&!seen.contains("decodeError")&&!seen.contains("captureError")&&!seen.contains("denied"))mark("renderUnknown");
+        if(shown<0)mark("outcome");
         if(Build.VERSION.SDK_INT>=29)try{
             if(app.getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE)mark("thermal");
         }catch(RuntimeException ignored){}

@@ -79,7 +79,23 @@ func (m mediaRequest) videoContext(ctx context.Context) context.Context {
 	return context.WithValue(ctx, qualityKey{}, q)
 }
 
+func (m mediaRequest) reduceForLoss(congested bool) bool {
+	return congested && !m.PaceVideo && (m.Quality == "" || m.Quality == "auto")
+}
+
+type weakDirectKey struct{}
+
+func (m mediaRequest) captureContext(ctx context.Context, reduced bool) context.Context {
+	ctx = m.videoContext(ctx)
+	if m.reduceForLoss(reduced) {
+		return context.WithValue(ctx, weakDirectKey{}, true)
+	}
+	return ctx
+}
+
 func (s *peerSession) run(h *host, p *peer.Link, accounts ...profile) {
+	go s.systemAudio(h, p)
+	defer p.SetSpeakerAllowed(false)
 	defer p.Close()
 	for {
 		raw, e := p.Read(12000)
@@ -107,6 +123,7 @@ func (s *peerSession) run(h *host, p *peer.Link, accounts ...profile) {
 			return
 		}
 		if reply, ok := r["state"].(object); ok && reply["_0"] != nil {
+			p.SetSpeakerAllowed(true)
 			h.recordVideoPath("点对点直连")
 		}
 	}
@@ -164,22 +181,34 @@ func (s *peerSession) runMedia(h *host, p *peer.Link, media mediaRequest, accoun
 			}
 		}()
 	}
+	profileChange := false
 	for s.valid(p) {
-		if media.Selection != "" {
+		if !profileChange && media.Selection != "" {
 			h.Lock()
 			clear(h.frames)
 			h.focusID, h.focusWindow = "", ""
 			h.Unlock()
 		}
+		profileChange = false
+		reduced := media.reduceForLoss(p.VideoCongested())
+		adjust := make(chan struct{}, 1)
 		capture, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func(active mediaRequest) {
 			defer close(done)
 			var recovery videoRecovery
 			var writeFailed bool
-			err := h.streamVideo(active.videoContext(capture), active.MediaWindow, func() bool { return s.valid(p) }, func(snap object, b []byte, sets [][]byte, t float64) error {
+			err := h.streamVideo(active.captureContext(capture, reduced), active.MediaWindow, func() bool { return s.valid(p) }, func(snap object, b []byte, sets [][]byte, t float64) error {
 				if !s.valid(p) {
 					return context.Canceled
+				}
+				if active.reduceForLoss(p.VideoCongested()) != reduced {
+					// Only the capture owner may replace the encoder. Preserve
+					// the current window, frame identities and control session.
+					select {
+					case adjust <- struct{}{}:
+					default:
+					}
 				}
 				if !recovery.allow(time.Now(), len(sets) > 0, p.TakeVideoRefresh()) {
 					return nil
@@ -200,6 +229,7 @@ func (s *peerSession) runMedia(h *host, p *peer.Link, media mediaRequest, accoun
 				err := p.WriteVideo(meta, avcc, int64(t*90000))
 				writeFailed = err != nil
 				if err == nil {
+					p.SetSpeakerAllowed(true)
 					h.recordVideoPath("点对点直连")
 				}
 				return err
@@ -209,6 +239,10 @@ func (s *peerSession) runMedia(h *host, p *peer.Link, media mediaRequest, accoun
 			}
 		}(media)
 		select {
+		case <-adjust:
+			stop()
+			<-done
+			profileChange = true
 		case next, ok := <-changes:
 			stop()
 			<-done
@@ -216,6 +250,7 @@ func (s *peerSession) runMedia(h *host, p *peer.Link, media mediaRequest, accoun
 				return
 			}
 			if next.HoldSeconds != 0 {
+				p.SetSpeakerAllowed(false)
 				if next.MediaWindow != media.MediaWindow || next.Selection == media.Selection || !s.park(p, next) {
 					return
 				}
@@ -393,6 +428,7 @@ func (s *peerSession) signal(ctx context.Context, h *host, server string, req ma
 		s.Unlock()
 		s.control.Unlock()
 	}()
+	result["state"].(object)["_0"].(object)["systemAudio"] = true
 	result["state"].(object)["_0"].(object)["peerAnswer"] = answer
 	result["state"].(object)["_0"].(object)["backgroundHold"] = true
 	result["state"].(object)["_0"].(object)["independentInput"] = true
@@ -418,7 +454,7 @@ func (s *peerSession) inputs(h *host, p *peer.Link) {
 			continue
 		}
 		allowed := false
-		for _, k := range []string{"padRelative", "pointerMove", "click", "scroll", "scrollPixels", "scrollToBottom", "padDrag", "padRotate", "padDouble", "padWheel", "secondaryClick", "spaceSwipe", "manualKey", "manualText"} {
+		for _, k := range []string{"padRelative", "pointerMove", "click", "scroll", "scrollPixels", "padDrag", "padRotate", "padDouble", "padWheel", "secondaryClick", "spaceSwipe", "manualKey", "manualText"} {
 			if a.Gesture[k] != nil {
 				allowed = true
 				break

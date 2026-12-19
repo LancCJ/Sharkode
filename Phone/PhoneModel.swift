@@ -65,6 +65,12 @@ struct PairedComputer: Codable, Identifiable {
     private var relay: UUID?
     @Published private var connected = false
     var waitingForFrame: Bool { connected || paths[.relay]?.phase == 4 }
+    var displayedPaths: [Path] {
+        Path.visible.filter { $0 != .mesh || paths[.mesh] != nil }
+    }
+    func statusNote(_ previous:String) -> String {
+        waitingForFrame || ready ? "" : previous
+    }
     func begin() -> Int {
         attempt += 1
         connected = false
@@ -168,6 +174,7 @@ final class PhoneModel: ObservableObject {
         let root=Self.library(a)
         resetDevice()
         try SecureStore.removeLibrary(root)
+        try SecureStore.remove("island/"+root)
         try SentHistory.erase(root); try Vault.write(nil); try SecureStore.remove(CloudAccount.storage)
         UserDefaults.standard.removeObject(forKey:CloudVoiceConsent.key(a))
         UserDefaults.standard.removeObject(forKey:"erase.pending."+SentHistory.digest(root))
@@ -243,6 +250,7 @@ final class PhoneModel: ObservableObject {
     @Published var error = ""
     @Published var networkNote = ""
     @Published var relayRestriction:RelayRestriction?
+    @Published var captureUnavailable=false
     @Published private(set) var target: WindowTarget?
     @Published private(set) var focus: UUID?
     static let desktop = WindowTarget(id: "desktop", app: "整块主屏幕", title: "")
@@ -269,12 +277,14 @@ final class PhoneModel: ObservableObject {
         if let window = state.windows?.first(where: { $0.id == saved[1] && (saved.count < 4 || $0.app == saved[2]) }) { select(window) }
     }
     func select(_ target: WindowTarget?) {
+        RelayIdle.shared.reset()
         progress = ConnectionProgress()
         #if canImport(SharkPeer)
         OpeningTrace.current?.finish()
         OpeningTrace.current = target == nil ? nil : pairing.flatMap {OpeningTrace($0,host:snapshot,kind:self.target==nil ? "open":"switch")}
         #endif
         relayRestriction=nil
+        captureUnavailable=false
         if target == nil { leavePrivacy() }
         if let prior = self.target { draftByWindow[prior.id] = draft; preserveDraft() }
         draft = target.flatMap { item in draftByWindow[item.id] ?? draftKey(item).flatMap { SecureStore.read(String.self,$0) } } ?? ""
@@ -342,6 +352,8 @@ final class PhoneModel: ObservableObject {
     @Published private(set) var privacyExitKey = "Esc"
     @Published private(set) var changingPrivacy = false
     private var privacyWorker: Task<Void, Never>?
+    private var privacyLease: (instance: UUID, device: UUID?, lease: UUID)?
+    private var privacySuspended = false
 
     func togglePrivacy() async throws {
         guard !changingPrivacy, let pairing, let instance = snapshot?.instance else { return }
@@ -353,28 +365,69 @@ final class PhoneModel: ObservableObject {
         let account = try CloudTransport.account(pairing)
         let answer = try await CloudTransport.exchange(.privacyScreen(instance, lease, enable ? "on" : "off"), pairing: pairing, using: account, timeout: 4)
         guard answer.instance == instance, snapshot?.instance == instance, self.pairing?.device == pairing.device,
-              !enable || (target != nil && online) else { return }
+              !enable || (target != nil && online && !privacySuspended) else { return }
         privacyWorker?.cancel()
         privacyExitKey = PrivacyExitKey.normalized(answer.privacyExitKey)
-        privacyActive = enable
-        guard enable else { return }
+        privacyLease = nil
+        privacyActive = enable && answer.privacyActive == true
+        guard privacyActive else { return }
+        keepPrivacy(instance: instance, lease: lease, pairing: pairing, immediate: false)
+    }
+
+    private func keepPrivacy(instance: UUID, lease: UUID, pairing: Pairing, immediate: Bool) {
+        privacyWorker?.cancel()
+        privacyLease = (instance, pairing.device, lease)
         privacyWorker = Task { [weak self] in
             do {
+                var delay = immediate ? 0 : 3000
+                var retry = false
+                let account = try CloudTransport.account(pairing)
                 while !Task.isCancelled {
-                    try await Task.sleep(for: .seconds(3))
-                    guard self?.online == true, self?.target != nil, self?.snapshot?.instance == instance,
+                    try await Task.sleep(for: .milliseconds(delay))
+                    // Switching targets clears online until the first fresh frame.
+                    // Wait briefly without sending any renewals against stale video.
+                    for _ in 0..<12 {
+                        if self?.online == true, Date().timeIntervalSince(self?.lastFrameAt ?? .distantPast) < 6 { break }
+                        try await Task.sleep(for: .milliseconds(250))
+                    }
+                    guard !Task.isCancelled, self?.privacySuspended == false,
+                          self?.online == true, self?.target != nil, self?.snapshot?.instance == instance,
                           self?.pairing?.device == pairing.device,
                           Date().timeIntervalSince(self?.lastFrameAt ?? .distantPast) < 6 else { break }
-                    _ = try await CloudTransport.exchange(.privacyScreen(instance, lease, "renew"), pairing: pairing, using: account, timeout: 4)
+                    do {
+                        let reply = try await CloudTransport.exchange(.privacyScreen(instance, lease, "renew"), pairing: pairing, using: account, timeout: 2)
+                        try Task.checkCancellation()
+                        guard reply.instance == instance, reply.privacyActive == true else { break }
+                        self?.privacyActive = true
+                        retry = false
+                        delay = 3000
+                    } catch {
+                        let transient = (error as? URLError).map { [.timedOut, .networkConnectionLost, .notConnectedToInternet].contains($0.code) } ?? false
+                        guard !retry, transient || error is HostDidNotAnswer else { break }
+                        retry = true
+                        delay = 250
+                    }
                 }
             } catch {}
             guard !Task.isCancelled else { return }
+            self?.privacyLease = nil
+            self?.privacyWorker = nil
             self?.privacyActive = false
             self?.error = "隐私屏已退出或连接中断，请确认电脑屏幕状态。"
         }
     }
 
+    func prepareResumedPreview() {
+        guard target != nil, let pairing else { return }
+        prepareWindowOffer(snapshot, pairing: pairing)
+    }
+
+    func resumePrivacy() {
+        privacySuspended = false
+    }
+
     private func leavePrivacy() {
+        privacyLease = nil
         privacyWorker?.cancel()
         privacyWorker = nil
         privacyAllowed = nil
@@ -472,7 +525,6 @@ final class PhoneModel: ObservableObject {
     }
     private func resetDevice() {
         #if canImport(SharkPeer)
-        RoutedPreview.resetPreference()
         WindowVideoRoute.discard()
         WindowPreviewOffer.discard()
         #endif
@@ -485,9 +537,11 @@ final class PhoneModel: ObservableObject {
         #if canImport(SharkPeer)
         OpeningTrace.current?.finish();OpeningTrace.current=nil
         #endif
+        privacySuspended = true
+        let pending = privacyLease
         leavePrivacy()
+        if BackgroundConnection.selected != .disconnect { privacyLease = pending }
         #if canImport(SharkPeer)
-        RoutedPreview.resetPreference()
         if online, !switchingPreview, let pairing, let target {
             WindowVideoRoute.pause(pairing, target:target == Self.desktop ? "$main-display" : target.id,
                                    for:BackgroundConnection.selected)
@@ -648,6 +702,12 @@ final class PhoneModel: ObservableObject {
                     }
                     lastFrameAt = Date()
                     if !online {online=true}
+                    if !privacySuspended, privacyWorker == nil, let pending = privacyLease {
+                        privacyLease = nil
+                        if pending.device == pairing.device, pending.instance == state.instance {
+                            keepPrivacy(instance: pending.instance, lease: pending.lease, pairing: pairing, immediate: true)
+                        }
+                    }
                     if !networkNote.isEmpty {networkNote=""}
                     submittedFrames += 1
                 }
@@ -673,19 +733,25 @@ final class PhoneModel: ObservableObject {
             #endif
             relayRestriction=error as? RelayRestriction
             #if canImport(SharkPeer)
+            if error is RoutedPreview.CaptureFailure {
+                captureUnavailable=true
+                trace?.mark("captureError");trace?.finish()
+            }
             if relayRestriction != nil {trace?.mark("denied");trace?.finish()}
+            if (captureUnavailable || relayRestriction != nil), OpeningTrace.current === trace {OpeningTrace.current=nil}
             #endif
             let transient = socketInterruption || error is URLError || (error as? RemoteRejection)?.isPreviewTransient == true
             if !transient { picture = nil; switchingPreview = false }
             online = false
             snapshot?.frame = nil
             let ns=error as NSError
-            networkNote = (ns.domain==NSPOSIXErrorDomain && ns.code==Int(ENOTCONN)) || (ns.domain==NSURLErrorDomain && ns.code==NSURLErrorNetworkConnectionLost) ? "与电脑的连接已中断，正在重连。请确认电脑端已允许连接。" : error.localizedDescription
+            networkNote = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorTimedOut ? "上次请求超时，正在重新连接。" : (ns.domain==NSPOSIXErrorDomain && ns.code==Int(ENOTCONN)) || (ns.domain==NSURLErrorDomain && ns.code==NSURLErrorNetworkConnectionLost) ? "与电脑的连接已中断，正在重连。请确认电脑端已允许连接。" : error.localizedDescription
         }
     }
     private var readingRequest: Task<Snapshot, Error>?
 
     func scroll(x: Double, y: Double, delta: Int, displayed: Snapshot?) async -> Bool {
+        RelayIdle.shared.touch()
         guard online, !sending, readingRequest == nil, let pairing, let state = displayed, let frameID = inputFrame(for: state),
               Date().timeIntervalSince(lastFrameAt) < 5 else { return false }
         let version = revision
@@ -756,6 +822,7 @@ final class PhoneModel: ObservableObject {
     }
 
     func act(_ gesture: Gesture, displayed: Snapshot?) async {
+        RelayIdle.shared.touch()
         guard !sending else {error="正在等待电脑确认上一项操作。";return}
         if case .type = gesture, readingRequest != nil {error="桌面仍在滚动，停下后再点发送。";return}
         guard online, let pairing, let state = displayed, let frameID = inputFrame(for: state),
@@ -945,7 +1012,7 @@ final class PhoneModel: ObservableObject {
                     if direct {mark("decode")}
                     if let preview {verifiedRelay=preview}
                     mark(event)
-                    if shown==nil {shown=elapsed;timer(30)}
+                    if shown==nil {shown=elapsed;mark("outcome");timer(30)}
                     flush()
                     return
                 }
@@ -961,7 +1028,8 @@ final class PhoneModel: ObservableObject {
     func finish(){
         guard !ended else{return}
         settleInteraction()
-        if shown==nil && !seen.contains("timeout") && !seen.contains("denied") && !seen.contains("decodeError") {mark("cancel")}
+        if shown==nil && !seen.contains("timeout") && !seen.contains("denied") && !seen.contains("decodeError") && !seen.contains("captureError") {mark("cancel")}
+        if shown==nil {mark("outcome")}
         if ProcessInfo.processInfo.thermalState.rawValue>=2 {mark("thermal")}
         ended=true; clock?.cancel();flush()
     }

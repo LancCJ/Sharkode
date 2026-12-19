@@ -15,7 +15,7 @@ struct WindowTarget: Codable, Identifiable, Hashable {
 
 struct DesktopFrame: Codable {
     var id: UUID
-    let jpeg: Data
+    var jpeg: Data
     let target: String
     var avcParameterSets: [Data]? = nil
     var avcPayload: Data? = nil
@@ -69,6 +69,7 @@ enum RemoteQuality:String,CaseIterable {
 enum PeerCapture {
     @TaskLocal static var companion = false
     @TaskLocal static var quality:RemoteQuality = .auto
+    @TaskLocal static var weakDirect = false
     @TaskLocal static var compactVideo = false
     @TaskLocal static var prioritizeFrames = false
     @TaskLocal static var paceVideo = false
@@ -110,6 +111,7 @@ struct Snapshot: Codable {
     var companionPreview:Bool? = nil
     var independentInput:Bool? = nil
     var remoteMicrophone:Bool? = nil
+    var systemAudio:Bool? = nil
     var peerPointer:Bool? = nil
     var deltaVideo:Bool? = nil
     var supportsPeer: Bool? = nil
@@ -129,7 +131,6 @@ struct Snapshot: Codable {
     var supportsRelativePad: Bool? = nil
     var relayRelativePad: Bool? = nil
     var supportsFluidScroll: Bool? = nil
-    var supportsScrollToBottom: Bool? = nil
     var inputReadBack: Bool?
 }
 
@@ -142,7 +143,6 @@ enum Gesture: Codable {
     case click(Double, Double)
     case scroll(Double, Double, Int)
     case scrollPixels(Double, Double, Int) // signed ten-thousandths of the captured window height
-    case scrollToBottom(Double, Double)
     case type(String, Bool)
 }
 

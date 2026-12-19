@@ -205,13 +205,39 @@ final class StationSheet extends Dialog {
         material.clear();
         super.onDetachedFromWindow();
     }
-    static void confirm(Main app,String title,String message,String accept,boolean destructive,Runnable action,Runnable cancel){
+    private static StationSheet compact(Main app,String title,String message){
         StationSheet dialog=new StationSheet(app,title,true);
         dialog.shell.getChildAt(0).setVisibility(View.GONE);dialog.motion(true);
         int width=Math.min(app.dp(340),app.getResources().getDisplayMetrics().widthPixels-app.dp(20));
         dialog.shell.setLayoutParams(new FrameLayout.LayoutParams(width,-2,Gravity.CENTER));
-        TextView label=app.text(title,17);label.setTypeface(null,Typeface.BOLD);label.setPadding(0,app.dp(10),0,app.dp(10));dialog.body.addView(label);
+        if(!title.isEmpty()){TextView label=app.text(title,17);label.setTypeface(null,Typeface.BOLD);label.setPadding(0,app.dp(10),0,app.dp(10));dialog.body.addView(label);}
         if(message!=null){TextView detail=app.text(message,15);detail.setPadding(app.dp(6),0,app.dp(6),app.dp(14));dialog.body.addView(detail);}
+        return dialog;
+    }
+    static void voiceModes(Main app,Runnable sky,Runnable pilot){
+        StationSheet dialog=compact(app,"",null);
+        for(boolean first:new boolean[]{true,false}){
+            if(!first&&sky==null)continue;
+            TextView button=app.text(first?"Sharkode Pilot":"Skydive",17);
+            button.setTypeface(null,Typeface.BOLD);
+            button.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            button.setPadding(app.dp(18),0,app.dp(18),0);
+            int mark=app.getResources().getIdentifier(first?"pilot_mark":"skydive_mark","drawable",app.getPackageName());
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(mark,0,0,0);
+            button.setCompoundDrawablePadding(app.dp(14));
+            button.setBackground(chip(app,first?0xffebe4fe:0xffe0efff,20));
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,app.dp(66));
+            size.bottomMargin=app.dp(9);
+            dialog.body.addView(button,size);
+            button.setOnClickListener(v->{dialog.dismiss();(first?pilot:sky).run();});
+        }
+        TextView cancel=app.text("取消",16);
+        cancel.setGravity(Gravity.CENTER);cancel.setTextColor(0xff64646b);
+        dialog.body.addView(cancel,-1,app.dp(48));cancel.setOnClickListener(v->dialog.cancel());
+        dialog.show();
+    }
+    static void confirm(Main app,String title,String message,String accept,boolean destructive,Runnable action,Runnable cancel){
+        StationSheet dialog=compact(app,title,message);
         LinearLayout buttons=app.row(dialog.body);buttons.setGravity(Gravity.CENTER);
         TextView back=app.text("取消",16);back.setBackground(chip(app,0xaeffffff,22));buttons.addView(back,new LinearLayout.LayoutParams(0,app.dp(44),1));back.setOnClickListener(v->dialog.cancel());
         buttons.addView(new View(app),app.dp(8),1);

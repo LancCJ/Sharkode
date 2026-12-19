@@ -57,22 +57,165 @@ import SwiftUI
     writer.cloud = false
   }
   let captions = Captions()
+  private let wordFlow = WordFlow()
   @Published var captionsOn = false
   @Published var needsAccess = false
   private var lastAudio: ContinuousClock.Instant?
   private var voice = SpokenTurn()
+  private var ignoreCloudClip = false
+  private var pausedPrefix: String?
+  private var pausedContext: PilotTurn?
+  @Published private(set) var waitingForSpeech = false
+  @Published private(set) var performedSteps = 0
+  @Published private(set) var startedAt: Date?
+  @Published private(set) var hasResult = false
+  private var resultExpiry: Task<Void, Never>?
+  let badgePanel = PilotBadgePanel()
+  let compact = CompactPilot()
+  @Published private(set) var compactMode = false
+  @Published private(set) var hasPendingSpeech = false
+  func compactPanel() {
+    guard !compactMode, !writing, !demo, let panel else { return }
+    compactMode = true
+    badgePanel.show(nil)
+    compact.present(self, sheet: panel)
+    if compact.window == nil { compactMode = false }
+  }
+  func expandPanel() {
+    compact.close(restore: true)
+    compactMode = false
+    bringBack()
+  }
+  var signal: PilotSignal {
+    if active || (usingLive && listening && ["正在操作", "正在思考"].contains(status)) {
+      if status == "正在等模型响应" { return .waitingModel }
+      if status == "正在核对结果" { return .checking }
+      if status == "正在找入口" { return .exploring }
+      return status == "正在操作" ? .acting : .thinking
+    }
+    if waitingForSpeech { return .continuing }
+    if revising { return .revising }
+    if !preparingName.isEmpty { return .preparing }
+    if question != nil || (clarification.map { $0.at.duration(to: .now) < .seconds(60) } ?? false) {
+      return .needsInput
+    }
+    if hasResult { return error ? (performedSteps > 0 ? .unverified : .failed) : .ended }
+    if hearingPhase == "正在实时转写" || hearingPhase == "正在合并语音" { return .transcribing }
+    return .listening
+  }
+  func badge(inFront: Bool, enabled: Bool) -> PilotBadge? {
+    guard enabled, !compactMode, !inFront, !captionsOn, !demo, !writing,
+      listening || active || hasResult
+    else { return nil }
+    let phase = signal
+    return PilotBadge(
+      signal: phase, count: active || hasResult ? performedSteps : 0,
+      started: active ? startedAt : nil)
+  }
+  @Published private(set) var preparingName = ""
+  @Published private(set) var revising = false
+  private var preparation: VoicePreparation?
+  private var prepareVoice: Task<Void, Never>?
+  private var committedClause = ""
+  private var earlyLaunch: (app: Launch, job: Task<Void, Error>)?
+  private var runningGoal = ""
+  private var plannedDriver: WindowDriver?
+  private func clearPreparation() {
+    prepareVoice?.cancel()
+    prepareVoice = nil
+    hasPendingSpeech = false
+    preparation = nil
+    preparingName = ""
+    committedClause = ""
+    earlyLaunch?.job.cancel()
+    earlyLaunch = nil
+    revising = false
+    plannedDriver = nil
+  }
+  private func prepare(_ text: String, final: Bool) {
+    guard continuous, !usingLive, !demo, !active, question == nil, clarification == nil,
+      targetMode != .whiteboard, !text.isEmpty, text.count <= 800
+    else { return }
+    prepareVoice?.cancel()
+    if preparation?.transcript != text { preparation = nil }
+    prepareVoice = Task { [weak self] in
+      if !final {
+        do { try await Task.sleep(for: .milliseconds(95)) } catch { return }
+      }
+      guard let self, self.listening, !Task.isCancelled, self.voice.text == text else { return }
+      let preview = VoicePreparation(
+        text, target: self.targetMode, pinned: self.selected, manager: self.manager)
+      self.preparation = preview
+      self.preparingName = preview.application?.rawValue ?? preview.driver?.ref.name ?? ""
+      guard self.targetMode == .automatic, self.earlyLaunch == nil, !self.revising,
+        let app = VoicePreparation.launchClause(committed: self.committedClause, current: text),
+        let path = app.path, let id = Bundle(path: path)?.bundleIdentifier, WindowRef.supported(id)
+      else { return }
+      self.earlyLaunch = (
+        app,
+        Task { [weak self] in
+          try Task.checkCancellation()
+          guard let self, self.listening else { throw CancellationError() }
+          try await self.open(app)
+        }
+      )
+    }
+  }
+  private func supersedeIfNeeded(_ value: String, final: Bool) {
+    guard active, !demo, !usingLive, !spokenOnce.recentlyHeard(value),
+      !Command.fragment(value), !["嗯", "啊", "呃", "那个"].contains(value)
+    else { return }
+    let correction = ["不对", "错了", "不是", "换成", "改成", "先别", "不要", "等等", "等一下"].contains(
+      where: value.hasPrefix)
+    guard correction || (final || value.count >= 3) && !runningGoal.hasPrefix(value) else { return }
+    // Cancel on the first meaningful hypothesis, not after endpointing. The
+    // old turn remains marked unfinished so a correction cannot replay it.
+    cancelWork(keepCursor: listening)
+    binding?.cancel()
+    binding = nil
+    pendingWindow = nil
+    revising = true
+    status = "已停下，正在听你的补充"
+    error = false
+  }
   private var commitSpeech: Task<Void, Never>?
   private func clearVoice() {
+    clearPreparation()
     commitSpeech?.cancel()
     commitSpeech = nil
+    waitingForSpeech = false
     voice = SpokenTurn()
     lastAudio = nil
   }
   private func heard(_ raw: String, final: Bool) {
     guard listening, !writing else { return }
-    let value = Command.trim(raw)
+    var value = Command.trim(raw)
+    if ignoreCloudClip && value.hasSuffix("停止操作") {
+      stop()
+      return
+    }
+    if ignoreCloudClip {
+      // Cumulative cloud ASR can extend a partial "等一下" into a correction.
+      // Never treat an unrelated late transcript from a cancelled job as input.
+      defer {
+        if final {
+          ignoreCloudClip = false
+          pausedPrefix = nil
+          pausedContext = nil
+        }
+      }
+      guard let prefix = pausedPrefix, value.hasPrefix(prefix) else { return }
+      value = Command.trim(String(value.dropFirst(prefix.count)))
+      guard ["不对", "换成", "改成", "应该是", "我要的是"].contains(where: value.hasPrefix) else { return }
+      completedTurn = pausedContext
+      revising = true
+    }
     if Command.stopPhrase(value) {
-      clearVoice()
+      if cloudListening && !final {
+        ignoreCloudClip = true
+        pausedPrefix = value
+        pausedContext = completedTurn
+      }
       receive(value, final: final)
       return
     }
@@ -84,9 +227,15 @@ import SwiftUI
       }
       return
     }
+    supersedeIfNeeded(value, final: final)
     commitSpeech?.cancel()
+    waitingForSpeech = false
+    hasResult = false
     voice.update(value, final: final)
     input = voice.text
+    hasPendingSpeech = true
+    if final && committedClause.isEmpty { committedClause = value }
+    prepare(input, final: final)
     captions.transcript(input)
     if cloudListening && !final { return }
     commitSpeech = Task { [weak self] in
@@ -99,11 +248,24 @@ import SwiftUI
         guard !self.voice.awaitingClip, !self.voice.text.isEmpty else { return }
         let sentence = self.voice.text
         let partial = !self.voice.finalized
+        if partial { self.mic.renew() }
+        if self.voice.needsContinuation {
+          self.voice.holdForContinuation()
+          self.waitingForSpeech = true
+          // A new clip cancels this task before its first transcript arrives.
+          do { try await Task.sleep(for: .seconds(6)) } catch { return }
+          guard !Task.isCancelled, self.listening else { return }
+          self.clearVoice()
+          self.input = ""
+          self.captions.transcript("")
+          if !self.active { self.log("没听到后半句，刚才那句没有执行。") }
+          return
+        }
         self.voice = SpokenTurn()
         self.lastAudio = nil
         self.commitSpeech = nil
-        if partial { self.mic.renew() }
         if Command.fragment(sentence) {
+          self.clearPreparation()
           self.status = "正在听，请继续说。"
           return
         }
@@ -132,7 +294,9 @@ import SwiftUI
   }
   let writer = Workspace()
   @Published var input = ""
-  @Published var listening = false
+  @Published var listening = false {
+    didSet { if listening { cursor.begin() } else if !active { cursor.stop() } }
+  }
   @Published private(set) var hearingPhase = "正在听"
   @Published var requesting = false
   @Published var volume = 0.0
@@ -175,7 +339,7 @@ import SwiftUI
     case .pinned: return selected?.label ?? pendingWindow?.rawValue ?? "窗口已关闭"
     case .automatic:
       if usingLive || (interpret && vision) {
-        return "自动 · " + ((active ? selected : front)?.name ?? front?.name ?? "等待前台窗口")
+        return "自动跟随 · " + ((active ? selected : front)?.name ?? front?.name ?? "等待前台窗口")
       }
       return selected?.label ?? "Pilot 白板"
     }
@@ -199,6 +363,8 @@ import SwiftUI
     var awaitingLaunch = pendingWindow != nil
     if let app,
       manager.recent != app
+        || (pendingWindow == nil && targetMode == .automatic
+          && manager.running(app)?.isActive != true)
         || (pendingWindow == nil
           && (selected == nil || (targetMode == .automatic && selected?.unchanged() == false)))
     {
@@ -234,6 +400,7 @@ import SwiftUI
       ref = updated
       selected = updated
     }
+    if let prepared = plannedDriver, prepared.ref == ref, prepared.valid() { return prepared }
     return try WindowDriver(ref)
   }
   private func desktopGoal(_ goal: String, app: Launch?) async throws {
@@ -244,64 +411,126 @@ import SwiftUI
     let driver = try await taskDriver(app)
     self.status = "正在思考"
     try await driver.activate()
-    let context = completedTurn?.context(for: driver.ref)
+    let context = completedTurn?.context(for: driver.ref, following: goal)
+    let prior = context == nil ? nil : completedTurn
     let taskID = epoch
-    let remainder = Launch.parse(goal).flatMap { candidate, rest in
+    let requested = VisualRoute.correctedLaunch(goal) ?? goal
+    let remainder = Launch.parse(requested).flatMap { candidate, rest in
       candidate == app && !rest.isEmpty ? rest : nil
     }
     var objective = remainder ?? goal
-    if let previous = clarification, previous.window == driver.ref,
+    var inputGoal = requested
+    if let previous = clarification, previous.window.sameWindow(as: driver.ref),
       previous.at.duration(to: .now) < (.seconds(60))
     {
+      // Only user speech is a source of permissible query text. Never
+      // include the assistant’s question, screenshot or generated prompt.
+      if SearchField.requested(previous.goal) && !Spoken.negated(goal) {
+        inputGoal = "搜索 " + goal
+      }
       objective =
         "此前任务为「" + previous.goal + "」。刚才追问「" + previous.question + "」。最新指令优先，若是新任务则丢弃此前任务。用户说「"
         + goal + "」"
     }
     clarification = nil
-    completedTurn = PilotTurn(window: driver.ref, goal: goal, time: .now, finished: false)
+    completedTurn = PilotTurn(
+      window: driver.ref, goal: goal, time: .now, finished: false, previous: prior)
     defer {
-      if self.epoch == taskID && self.completedTurn?.finished == false { self.completedTurn = nil }
+      // Keep an interrupted goal for a short, same-window follow-up only
+      // when an action actually ran. An explicit stop still clears it.
+      if self.epoch == taskID && self.completedTurn?.finished == false && self.performedSteps == 0 {
+        self.completedTurn = prior
+      }
     }
-    if objective == (remainder ?? goal), !Spoken.negated(goal),
-      let quick = DirectNavigation(objective)
+    var simpleGoal = objective
+    if let app, remainder == nil,
+      let (subject, rest) = Launch.leadingApplication(
+        Spoken.strip(Spoken.clean(goal), ["我让", "让", "在", "用", "把", "去"])), subject == app
     {
+      simpleGoal = Spoken.strip(rest, ["里面", "里", "中", "上", "去"])
+    }
+    simpleGoal = Spoken.strip(simpleGoal, ["然后", "接着"])
+    if objective == (remainder ?? goal), let order = MediaActions.parse(simpleGoal),
+      let result = try await MediaActions.perform(order, driver: driver, cursor: cursor) {
+      completedTurn = PilotTurn(window:driver.ref,goal:goal,time:.now,previous:prior)
+      performedSteps = 1
+      log(result)
+      return
+    }
+    // A correction can reuse the search intent, never the old payload or a
+    // previous permission. This is scoped to the same window and a fresh turn.
+    if objective == (remainder ?? goal), let replacement = prior?.correctedSearch(simpleGoal) {
+      simpleGoal = replacement
+      inputGoal = replacement
+      objective = replacement
+    }
+    if (objective == (remainder ?? goal) || objective == inputGoal), !Spoken.negated(goal),
+      let query = SearchField.literalQuery(simpleGoal)
+    {
+      let local = MacSurface(driver: driver, withImage: vision, cursor: cursor, userGoal: inputGoal)
       status = "正在操作"
-      let local = MacSurface(driver: driver, withImage: false, cursor: cursor)
-      defer { cursor.stop() }
-      do {
-        if let result = try await quick.perform(on: local) {
-          try Task.checkCancellation()
-          completedTurn = PilotTurn(window: driver.ref, goal: goal, time: .now)
-          log(result)
-          return
-        }
-      } catch is Reobserve {
-        // No click was dispatched. The planner will observe the new state.
+      if let result = try await local.searchOnce(query) {
+        completedTurn = PilotTurn(window: driver.ref, goal: goal, time: .now, previous: prior)
+        performedSteps = 3
+        log(result)
+        return
       }
     }
     let surface = MacSurface(
-      driver: driver, withImage: vision, cursor: cursor, followsNewWindows: targetMode == .automatic
+      driver: driver, withImage: vision, cursor: cursor,
+      followsNewWindows: targetMode == .automatic, userGoal: inputGoal
     )
     defer {
-      cursor.stop()
-      if selected?.id == driver.ref.id { selected = surface.driver.ref }
+      if epoch == taskID, selected?.sameWindow(as: driver.ref) == true {
+        selected = surface.driver.ref
+      }
+    }
+    var firstObservation: PilotFrame?
+    if objective == (remainder ?? goal), !Spoken.negated(goal),
+      let path = DirectNavigation.sequence(simpleGoal) ?? DirectNavigation(simpleGoal).map({ [(simpleGoal, $0)] })
+    {
+      status = "正在操作"
+      let navigation = try await DirectNavigation.navigate(path, on: surface) { anchor in
+        self.performedSteps += 1
+        self.completedTurn?.anchor = anchor
+      }
+      if let result = navigation.completed {
+        let anchor = completedTurn?.anchor
+        completedTurn = PilotTurn(window: surface.driver.ref, goal: goal, time: .now, previous: prior)
+        completedTurn?.anchor = anchor
+        log(result)
+        return
+      }
+      if let remaining = navigation.remaining { objective = remaining }
+      firstObservation = navigation.observation
     }
     let answer = try await DesktopLoop.run(
-      goal: objective, surface: surface, service: service,
-      context: objective == (remainder ?? goal) ? context : nil, afterLaunch: remainder != nil,
+      goal: objective, surface: surface, service: service, firstObservation: firstObservation,
+      context: objective == (remainder ?? goal) ? context :
+        (performedSteps > 0 ? "前面的导航已完成，只执行剩余目标，不要返回上一步。" : nil),
+      afterLaunch: remainder != nil,
       clarify: { q in
+        guard self.epoch == taskID, !Task.isCancelled else { return }
         self.clarification = (
           surface.driver.ref, String(objective.suffix(420)), String(q.prefix(120)), .now
         )
       },
+      anchor: completedTurn?.anchor ?? prior?.anchor,
+      didPerform: { [weak self] anchor in
+        guard let self, self.epoch == taskID, !Task.isCancelled else { return }
+        self.performedSteps += 1
+        self.completedTurn?.anchor = anchor
+      },
       progress: { [weak self] step in
-        guard let self, !Task.isCancelled, self.status != step else { return }
+        guard let self, self.epoch == taskID, !Task.isCancelled, self.status != step else { return }
         self.status = step
         self.captions.answer(step)
       })
     try Task.checkCancellation()
     if clarification == nil {
-      completedTurn = PilotTurn(window: surface.driver.ref, goal: goal, time: .now)
+      let lastTarget = completedTurn?.anchor
+      completedTurn = PilotTurn(window: surface.driver.ref, goal: goal, time: .now, previous: prior)
+      completedTurn?.anchor = lastTarget
     }
     log(answer.hasPrefix("已在" + surface.name + "看到「") ? "操作完成" : answer)
   }
@@ -348,7 +577,18 @@ import SwiftUI
     mic.onClipStarted = { [weak self] in
       guard let self, self.listening else { return }
       self.commitSpeech?.cancel()
+      self.ignoreCloudClip = false
+      self.pausedPrefix = nil
+      self.pausedContext = nil
+      self.waitingForSpeech = false
+      self.hasResult = false
       self.voice.beginClip()
+    }
+    mic.onCommitted = { [weak self] text in
+      guard let self, self.listening, !self.ignoreCloudClip, self.committedClause.isEmpty else {
+        return
+      }
+      self.committedClause = text
     }
     mic.onWords = { [weak self] text, final in self?.heard(text, final: final) }
     mic.onPhase = { [weak self] phase in
@@ -369,9 +609,17 @@ import SwiftUI
       self?.problem(LabError(message))
     }
   }
+  var remoteStop: (() -> Void)?
+  private var holdsCursor: Bool { listening || remoteStop != nil }
+  func remoteDisplay(_ display: String) {
+    captions.display = display
+    if remoteStop != nil { cursor.begin(on: captions.screen) }
+  }
+  private func stopFromKeyboard() {
+    if let remoteStop { remoteStop() } else { stop() }
+  }
   func setup() {
     Launch.reload()
-    panel = NSApp.keyWindow
     refresh()
     if local == nil {
       local = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -383,7 +631,7 @@ import SwiftUI
             ]
           if shortcut || (event.keyCode == 53 && !self.writing && self.panel?.attachedSheet == nil)
           {
-            self.stop()
+            self.stopFromKeyboard()
             return nil
           }
         }
@@ -404,7 +652,7 @@ import SwiftUI
             MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr, key.signature == 0x5049_4c54
         else { return OSStatus(eventNotHandledErr) }
         MainActor.assumeIsolated {
-          Unmanaged<LiveControl>.fromOpaque(ctx).takeUnretainedValue().stop()
+          Unmanaged<LiveControl>.fromOpaque(ctx).takeUnretainedValue().stopFromKeyboard()
         }
         return noErr
       }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
@@ -434,7 +682,12 @@ import SwiftUI
     cloudListening = false
   }
   func suspendControls() {
+    compact.close(restore: true)
+    compactMode = false
+    badgePanel.show(nil)
     stop()
+    wordFlow.forget()
+    captions.sketch.clear()
     captions.hide()
     captionsOn = false
     pad.window.orderOut(nil)
@@ -463,13 +716,19 @@ import SwiftUI
     captions.answer(s)
   }
   func problem(_ e: Error) {
-    if e is CancellationError { return }
-    cursor.stop()
-    log((e as? LabError)?.message ?? "操作未完成，请检查目标窗口、网络及权限。")
+    if e is CancellationError && Task.isCancelled { return }
+    if !holdsCursor { cursor.stop() }
+    let detail = (e as? LabError)?.message ?? (e as? Reobserve)?.reason
+      ?? (e is CancellationError ? "模型连接提前结束，请重试。" : "操作未完成，请检查目标窗口、网络及权限。")
+    log(performedSteps > 0 ? "已执行 \(performedSteps) 步。" + detail : detail)
     error = true
     if !listening && !continuous { bringBack() }
   }
   func bringBack() {
+    if compactMode {
+      compact.close(restore: true)
+      compactMode = false
+    }
     NSApp.activate()
     panel?.makeKeyAndOrderFront(nil)
   }
@@ -497,14 +756,48 @@ import SwiftUI
       }
     }
   }
-  private func cancelWork() {
+  private func cancelWork(keepCursor: Bool = false) {
     epoch = UUID()
     worker?.cancel()
     worker = nil
+    resultExpiry?.cancel()
+    resultExpiry = nil
+    startedAt = nil
+    performedSteps = 0
+    hasResult = false
     active = false
-    cursor.stop()
+    cursor.work(false)
+    if !keepCursor { cursor.stop() }
+  }
+  func pauseForRemoteSpeech() {
+    if active { cancelWork(keepCursor: holdsCursor) }
+    clearVoice()
+  }
+  func interruptTask() {
+    guard listening, !usingLive, !demo else {
+      stop()
+      return
+    }
+    if cloudListening && voice.awaitingClip { ignoreCloudClip = true }
+    clearVoice()
+    cancelWork()
+    completedTurn = nil
+    question = nil
+    lastChoice?.cancel()
+    clarification = nil
+    binding?.cancel()
+    binding = nil
+    pendingWindow = nil
+    phrase = Utterance(previous: phrase.sentence.isEmpty ? phrase.previous : phrase.sentence)
+    mic.renew()
+    input = ""
+    captions.transcript("")
+    log("已停下，麦克风还开着。可以直接说下一句。")
   }
   func stop() {
+    pausedPrefix = nil
+    pausedContext = nil
+    ignoreCloudClip = false
     connecting?.cancel()
     connecting = nil
     session?.close()
@@ -543,19 +836,15 @@ import SwiftUI
   func receive(_ text: String, final: Bool = false) {
     guard !writing, !text.isEmpty else { return }
     if Command.stopPhrase(text) {
-      if ["等等", "等一下", "暂停"].contains(Command.trim(text)) && listening {
-        cancelWork()
-        let last = phrase.sentence.isEmpty ? phrase.previous : phrase.sentence
-        phrase = Utterance(previous: last)
-        mic.renew()
-        log("已暂停，可以说新的指令。")
+      if ["等等", "等一下", "暂停", "停一下", "暂停操作"].contains(Command.trim(text)) && listening {
+        interruptTask()
       } else {
         stop()
       }
       return
     }
     if phrase.sentence == text && !final { return }
-    if phrase.sentence.isEmpty && !listening { cancelWork() }
+    if phrase.sentence.isEmpty && !listening { cancelWork(keepCursor: holdsCursor) }
     input = text
     captions.transcript(text)
     error = false
@@ -571,10 +860,19 @@ import SwiftUI
   }
   private func finish() {
     if listening && !spokenOnce.accept(phrase.sentence) {
+      clearPreparation()
       phrase = Utterance(previous: phrase.previous)
       return
     }
     let original = phrase.sentence
+    let prepared = preparation.flatMap {
+      $0.target == targetMode && $0.transcript == original && question == nil ? $0 : nil
+    }
+    let launch = earlyLaunch
+    earlyLaunch = nil
+    clearPreparation()
+    plannedDriver = prepared?.driver
+    runningGoal = original
     let followUp = question.flatMap { $0.at.duration(to: .now) < .seconds(25) ? $0 : nil }
     question = nil
     lastChoice?.cancel()
@@ -584,13 +882,53 @@ import SwiftUI
     input = text
     run {
       try Task.checkCancellation()
+      if let drawing = SketchOrder.parse(original), let screen = self.captions.screen {
+        self.log(self.captions.sketch.apply(drawing, on: screen, shared: self.captions.display != nil))
+        return
+      }
       let visual = self.interpret && self.vision && !self.demo
+      if visual, self.continuous, self.targetMode == .automatic,
+        let order=WordOrder.parse(original,continuing:self.wordFlow.recent),
+        order.create || order.recipient != nil || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.kingsoft.wpsoffice.mac" {
+        if let launch { try await launch.job.value }
+        try Task.checkCancellation()
+        let result=try await self.wordFlow.run(order,cursor:self.cursor,service:{
+          let writer=self.writer
+          return try? Service(address:writer.address,model:writer.model,key:writer.key,wire:writer.wire,stream:writer.stream)
+        },progress:{ stage in
+          self.status=stage
+          self.performedSteps+=1
+          self.captions.answer(stage)
+        })
+        try Task.checkCancellation()
+        self.refresh()
+        self.selected=self.front
+        self.manager.remember(self.front)
+        self.log(result)
+        return
+      }
       if visual, caption == nil {
-        switch VisualRoute.decide(
-          original, target: self.targetMode, followUp: followUp, demo: self.demo)
-        {
+        let route =
+          prepared?.route
+          ?? VisualRoute.decide(
+            original, target: self.targetMode, followUp: followUp, demo: self.demo)
+        if let launch {
+          defer { launch.job.cancel() }
+          try await withTaskCancellationHandler {
+            try await launch.job.value
+          } onCancel: {
+            launch.job.cancel()
+          }
+          try Task.checkCancellation()
+          if case .open(let app) = route, app == launch.app {
+            self.log("已打开 " + app.rawValue)
+            return
+          }
+        }
+        switch route {
         case .local: break
         case .open(let app):
+          self.status = "正在打开 " + app.rawValue
           try await self.open(app)
           self.log("已打开 " + app.rawValue)
           return
@@ -619,6 +957,9 @@ import SwiftUI
           }
           self.status = "正在思考"
           try await self.desktopGoal(original, app: app)
+          return
+        case .chooseApp(let choices):
+          self.askApp(choices)
           return
         case .awaitingName:
           self.askApp([])
@@ -715,7 +1056,7 @@ import SwiftUI
         let prompt = IntentModel.prompt(instruction, scene: scene)
         self.status = "正在思考"
         self.captions.answer(self.status)
-        let raw = try await ModelAPI.ask(service, prompt: prompt)
+        let raw = try await ModelAPI.plan(service, prompt: prompt, until: .now.advanced(by: .seconds(10)))
         try Task.checkCancellation()
         action = try IntentModel.decode(raw, scene: scene)
         if request != nil || followUp != nil || Spoken.clean(text).hasPrefix("在") {
@@ -780,16 +1121,29 @@ import SwiftUI
     }
   }
   private func run(_ work: @escaping @MainActor () async throws -> Void) {
-    cancelWork()
+    cancelWork(keepCursor: holdsCursor)
+    cursor.begin(on: captions.display == nil ? nil : captions.screen)
+    cursor.work(true)
     let id = epoch
+    startedAt = Date()
     active = true
     status = "正在操作"
     error = false
-    worker = Task {
+    worker = Task { [self] in
       defer {
         if id == self.epoch {
           self.worker = nil
+          self.plannedDriver = nil
+          self.runningGoal = ""
+          self.hasResult = true
           self.active = false
+          self.cursor.work(false)
+          if !self.holdsCursor { self.cursor.finish() }
+          self.resultExpiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard let self, self.epoch == id else { return }
+            self.hasResult = false
+          }
         }
       }
       do {
@@ -948,7 +1302,6 @@ extension LiveControl {
     case .scroll(let delta):
       _ = try driver.hit(center)
       try await cursor.move(WindowDriver.screen(center))
-      cursor.stop()
       _ = try driver.hit(center)
       try Task.checkCancellation()
       try driver.mouse(center, delta: delta)
@@ -972,8 +1325,7 @@ extension LiveControl {
       let point = try? await LocalVision.locate(label, png: png, bounds: ref.box)
       try Task.checkCancellation()
       if let point {
-        guard try await driver.capture() == png else { throw LabError("画面已变化，请重试。") }
-        try await pointAt(action, driver: driver, point: point, label: label, visualCheck: png)
+        try await pointAt(action, driver: driver, point: point, label: label)
         return
       }
       throw LabError("没有定位到「\(label)」，请描述控件的位置或外观。")
@@ -981,25 +1333,20 @@ extension LiveControl {
     }
   }
   private func pointAt(
-    _ action: Command, driver: WindowDriver, point: CGPoint, label: String, visualCheck: Data? = nil
+    _ action: Command, driver: WindowDriver, point: CGPoint, label: String
   ) async throws {
-    let hit = try driver.hit(point)
-    let anchor = WindowDriver.name(hit)
     try await cursor.move(WindowDriver.screen(point))
-    defer { cursor.stop() }
     if case .move = action {
       log("已定位「\(label)」")
       return
     }
-    if let visualCheck, try await driver.capture() != visualCheck {
-      throw LabError("目标画面已变化，已取消点击。")
-    }
     try Task.checkCancellation()
-    let now = try driver.hit(point)
-    guard CFEqual(hit, now), WindowDriver.name(now) == anchor, NSEvent.pressedMouseButtons == 0,
-      driver.ref.unchanged()
-    else { throw LabError("控件已经变化，已取消点击。") }
-    try driver.mouse(point)
+    guard NSEvent.pressedMouseButtons == 0, driver.ref.unchanged() else {
+      throw LabError("窗口已切换或鼠标仍按住，已停止。")
+    }
+    let hit = try driver.hit(point)
+    try await driver.click(point, hit: hit)
+    cursor.clicked()
     log("已点击「\(label)」")
   }
 }

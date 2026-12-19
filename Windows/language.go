@@ -118,8 +118,8 @@ func panelSwitch(name string, value *bool) (bool, error) {
 	if value == nil {
 		b, e := os.ReadFile(path)
 		if os.IsNotExist(e) {
-			// Gateway changes need an explicit choice on this computer.
-			return name != "temporary-mapping", nil
+			// Only a missing setting inherits the default.
+			return true, nil
 		}
 		if e != nil {
 			return false, e

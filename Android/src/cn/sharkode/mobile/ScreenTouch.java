@@ -10,7 +10,7 @@ final class ScreenTouch implements View.OnTouchListener {
     private float span,midX,midY;
     private float startX,startY,lastY;
     private double x,y,unit;
-    private boolean tracking,moved,precise;
+    private boolean tracking,moved,precise,three,consumed;
     ScreenTouch(Main app){
         this.app=app;
         slop=ViewConfiguration.get(app).getScaledTouchSlop();
@@ -18,6 +18,24 @@ final class ScreenTouch implements View.OnTouchListener {
     public boolean onTouch(View view, MotionEvent e){
         int action=e.getActionMasked();
         RemoteViewport viewport=(RemoteViewport)view;
+        if(action==MotionEvent.ACTION_DOWN){three=false;consumed=false;}
+        if(consumed)return true;
+        if(three||e.getPointerCount()>=3){
+            tracking=false;span=0;
+            if(epoch!=app.generation||e.getPointerCount()!=3||action==MotionEvent.ACTION_CANCEL){
+                consumed=true;return true;
+            }
+            float cx=InputDeck.Pad.center(e,false),cy=InputDeck.Pad.center(e,true);
+            if(action==MotionEvent.ACTION_POINTER_DOWN){three=true;startX=cx;startY=cy;return true;}
+            if(!three)return true;
+            String direction=DesktopSwipe.direction(cx-startX,cy-startY,app.dp(24));
+            if(!direction.isEmpty()){
+                consumed=true;
+                if(app.windowsHost)app.gesture("manualKey",DesktopSwipe.windowsKey(direction));
+                else app.gesture("spaceSwipe",direction);
+            }else if(action==MotionEvent.ACTION_POINTER_UP)consumed=true;
+            return true;
+        }
         if(e.getPointerCount()>1){
             tracking=false;
             float mx=(e.getX(0)+e.getX(1))/2,my=(e.getY(0)+e.getY(1))/2;

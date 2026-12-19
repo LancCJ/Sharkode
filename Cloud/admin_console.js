@@ -66,7 +66,7 @@ function audit(log) {
 let span = 7;
 const recordConfig = {
   devices:{subject:"设备标识",states:{bound:"已绑定",revoked:"已解绑"},placeholder:"搜索设备标识或账号"},
-  transactions:{states:{valid:"未撤销",positive:"付费",zero:"零元",unknown:"待核实",revoked:"已撤销"},placeholder:"搜索交易号、商品或账号"},
+  transactions:{states:{revoked:"已撤销"},placeholder:"搜索交易号、商品或账号"},
   audit:{subject:"操作内容",states:{},placeholder:"搜索操作、备注或账号"}
 };
 const sourceLabels={friend:"好友邀请",lifetime:"永久买断",store:"App Store 订阅",gift:"礼品码兑换",admin:"后台赠送",unknown:"来源待核实",none:"无当前会员"};
@@ -113,7 +113,7 @@ const txPlans = [
 function txSummary(s,selected) {
   if (!s) return "";
   const money=Object.entries(s.Amounts).sort(([a],[b])=>a.localeCompare(b)).map(([code,value])=>'<span>'+(code==='CNY'?'CNY ':'')+txMoney(value,code)+'</span>');
-  const items=[["","全部",s.Positive+s.Zero+s.Unknown+s.Revoked],["positive","付费",s.Positive],["zero","零元",s.Zero],["unknown","待核实",s.Unknown],["revoked","已撤销",s.Revoked]];
+  if(selected==="revoked")return '<p class="tx-revoked-total">已撤销 '+num(s.Revoked)+' 笔，已从交易额中扣除。</p>';
   const plans=txPlans.filter(([sku])=>!sku.includes(".lifetime")||s.Plans?.[sku]).map(([sku,tier,label])=>{
     const count=s.Plans?.[sku]||0;
     return '<div class="tx-'+tier+'"><span>'+label+'</span><i aria-hidden="true"><b style="width:'+100*count/Math.max(1,s.Positive)+'%"></b></i><strong>'+num(count)+' 笔</strong></div>';
@@ -126,8 +126,8 @@ function txSummary(s,selected) {
   return '<div class="tx-overview"><div class="tx-totals"><span>付费交易额'+(s.RateDate?' · 折合人民币':'')+'</span><div>'+(total||detail||'<strong>—</strong>')+'</div>'+
     (total&&detail?'<div class="tx-original">'+detail+'</div>':'')+
     '<small>'+(note?note+'<br>':'')+'含安卓按档位匹配的金额，已排除撤销交易。</small></div>'+
-    '<div class="tx-breakdown" aria-label="付费交易笔数">'+plans+'</div></div>'+
-    '<div class="tx-counts">'+items.map(([key,label,n])=>'<button data-facet="'+key+'" aria-pressed="'+(selected===key)+'"><span>'+label+'</span><strong>'+num(n)+'</strong></button>').join("")+'</div>';
+    '<div class="tx-curve" aria-label="每日交易额"></div>'+
+    '<div class="tx-breakdown" aria-label="付费交易笔数">'+plans+'</div></div>';
 }
 function txDate(time) {
   if(time===253402300799000)return "永久";
@@ -198,20 +198,26 @@ function txRow(r,i) {
     '<td class="tx-more"><button class="quiet" aria-expanded="false" aria-label="展开交易详情" aria-controls="'+id+'" data-detail="'+id+'"></button></td></tr>'+
     '<tr hidden id="'+id+'" class="tx-detail"><td colspan="7"><div>'+orderDetails(r)+'</div></td></tr>';
 }
+function orderDates(){
+  return `<div class="tx-dates" role="group" aria-label="生效日期（北京时间）">
+    <div class="trend-switch">${[["all","全部"],["today","今天"],["yesterday","昨日"],["week","近 7 天"],["month","近 30 天"],["custom","自定义"]].map(([value,label])=>'<button data-range="'+value+'" aria-pressed="'+(value==="all")+'">'+label+'</button>').join("")}</div>
+    <form id="tx-period" hidden><input aria-label="起始日期" type="date" required> 至 <input aria-label="结束日期" type="date" required><button>查询</button></form>
+    <small>北京时间</small></div>`;
+}
 function records(kind) {
   const tx=kind==="transactions";
   const config=recordConfig[kind];
   const states=Object.entries(config.states);
-  $("#view").innerHTML='<div class="tools"><label>搜索<input id="record-search" type="search" maxlength="80" placeholder="'+config.placeholder+'"></label>'+
-    (kind==="transactions"?'<label>交易分类<select id="tx-source"><option value="orders">苹果与安卓</option><option value="android">安卓 · 支付宝</option><option value="store">App Store 订阅与买断</option><option value="gift">礼品码兑换</option><option value="all">全部交易</option></select></label>'+
-      '<label>会员方案<select id="tx-plan"><option value="">全部方案</option><option value="安卓时长会员">安卓时长会员</option>'+txPlans.map(([id,,label])=>'<option value="'+id+'">Pro '+label+'</option>').join('')+'</select></label>'+
-      '<label>排序<select id="tx-sort"><option value="purchase">购买或生效时间 · 最新优先</option><option value="priceDesc">同币种价格 · 从高到低</option><option value="priceAsc">同币种价格 · 从低到高</option></select></label>':'')+
+  $("#view").innerHTML=(tx?orderDates():"")+'<div class="tools"><label>搜索<input id="record-search" type="search" maxlength="80" placeholder="'+config.placeholder+'"></label>'+
+    (kind==="transactions"?'<label>交易分类<select id="tx-source"><option value="all">全部交易</option><option value="orders">苹果与安卓</option><option value="android">安卓 · 支付宝</option><option value="store">App Store 订阅与买断</option><option value="gift">礼品码兑换</option></select></label>'+
+      '<label>会员方案<select id="tx-plan"><option value="">全部方案</option><option value="安卓时长会员">安卓时长会员</option>'+txPlans.map(([id,,label])=>'<option value="'+id+'">Pro '+label+'</option>').join('')+'</select></label>':'')+
     (states.length?'<label>状态<select id="record-state"><option value="">全部状态</option>'+states.map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>':'')+
+    (tx?'<button type="button" id="tx-sort" value="purchase">生效时间 ↓</button>':'')+
     '</div>'+(tx?'<section class="tx-summary" aria-label="筛选结果汇总" aria-live="polite"></section>':'')+
-    '<div class="table-wrap"><table><thead><tr>'+(tx?'<th>会员方案</th><th>交易金额</th><th>所属账号</th><th>交易来源</th><th>状态</th><th>购买 / 生效时间（北京）</th><th>操作</th>':
+    '<div class="table-wrap"><table><thead><tr>'+(tx?'<th>会员方案</th><th>交易金额</th><th>所属账号</th><th>交易来源</th><th>状态</th><th id="tx-time-head" aria-sort="descending">生效时间</th><th>操作</th>':
     '<th>'+config.subject+'</th><th>所属账号</th><th>'+(kind==="audit"?"操作时间":"状态")+'</th>')+'</tr></thead><tbody id="record-rows"></tbody></table></div>'+
     pagerHTML();
-  let currentPage=1;
+  let currentPage=1,period=null;
   if(tx){
     const tools=$("#view .tools");
     for(const label of tools.querySelectorAll("label")){
@@ -227,7 +233,10 @@ function records(kind) {
   async function read(){
     const version=++listing;
     const args=new URLSearchParams({q:$("#record-search").value, state:$("#record-state")?.value||"",page:currentPage,pageSize:pagerSize(kind)});
-    if(kind==="transactions")for(const key of ["source","plan","sort"])args.set(key,$("#tx-"+key).value);
+    if(tx){
+      for(const key of ["source","plan","sort"])args.set(key,$("#tx-"+key).value);
+      if(period)for(const [k,v] of Object.entries(period))args.set(k,v);
+    }
     const current=()=>section===kind&&version===listing;
 
     $("#record-rows").setAttribute("aria-busy","true");msg("");
@@ -236,9 +245,9 @@ function records(kind) {
       if(!current())return;
       const stamp=t=>esc(new Date(t).toLocaleString("zh-CN",{hour12:false}));
       if(tx){
-        const summary=$(".tx-summary"),focused=summary.contains(document.activeElement);
+        const summary=$(".tx-summary");
         summary.innerHTML=txSummary(out.summary,args.get("state"));
-        if(focused)summary.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+        showOrderTrend(summary.querySelector(".tx-curve"),out.summary,period);
       }
       $("#record-rows").innerHTML=out.rows.length?out.rows.map(tx?txRow:r=>'<tr><td class="record-text">'+esc(r.Description)+'</td><td>'+
        (r.User?'<button class="user" data-owner="'+esc(r.User)+'">'+esc(r.User)+'</button>':'全局')+'</td><td>'+
@@ -246,17 +255,59 @@ function records(kind) {
        '<tr><td class="empty" colspan="'+(tx?7:3)+'">'+(tx||args.get("q")||args.get("state")?'没有匹配记录，可重置筛选':'暂无'+nav[kind]+'记录')+'</td></tr>';
       if(currentPage>1&&!out.rows.length){currentPage=Math.max(1,Math.ceil(out.total/out.pageSize));return read()}
       updatePager(currentPage,out.total);
-    }catch(e){if(current()){msg(e.message);if(tx)$(".tx-summary").replaceChildren();$("#record-rows").replaceChildren()}}
+    }catch(e){if(current()){msg(e.message);if(tx){showOrderTrend(null);$(".tx-summary").replaceChildren();}$("#record-rows").replaceChildren()}}
     finally{if(current())$("#record-rows").setAttribute("aria-busy","false")}
   }
-  const reset=()=>{currentPage=1;read()};
-  const clear=document.createElement("button");clear.textContent="重置筛选";clear.onclick=()=>{$("#record-search").value="";if(states.length)$("#record-state").value="";if(tx){$("#tx-source").value="orders";$("#tx-plan").value="";$("#tx-sort").value="purchase";}clearTimeout(timer);reset()};$("#view .tools").append(clear);
+  const reset=()=>{clearTimeout(timer);currentPage=1;read()};
+  const clear=document.createElement("button");clear.textContent="重置筛选";
+  clear.onclick=()=>{
+    $("#record-search").value="";
+    if(states.length)$("#record-state").value="";
+    if(tx){
+      $("#tx-source").value="all";$("#tx-plan").value="";
+      sortByTime(false);$("#tx-period").reset();setPeriod("all");
+    }
+    reset();
+  };
+  $("#view .tools").append(clear);
   $("#record-search").oninput=()=>{listing++;clearTimeout(timer);timer=setTimeout(reset,180)};
   if(states.length)$("#record-state").onchange=reset;
-  if(tx)$(".tx-summary").onclick=e=>{
-    const button=e.target.closest("[data-facet]");
-    if(button){$("#record-state").value=button.dataset.facet;clearTimeout(timer);reset()}
-  };
+  function sortByTime(oldest){
+    const btn=$("#tx-sort");
+    btn.value=oldest?"purchaseAsc":"purchase";
+    btn.textContent="生效时间 "+(oldest?"↑":"↓");
+    btn.title=oldest?"最早在前，点击切换为最新在前":"最新在前，点击切换为最早在前";
+    btn.setAttribute("aria-label","生效时间，"+btn.title);
+    $("#tx-time-head").setAttribute("aria-sort",oldest?"ascending":"descending");
+  }
+  function setPeriod(key,range=null){
+    period=range;
+    for(const b of document.querySelectorAll(".tx-dates [data-range]"))b.setAttribute("aria-pressed",String(b.dataset.range===key));
+    $("#tx-period").hidden=key!=="custom";
+  }
+  if(tx){
+    sortByTime(false);
+    $("#tx-sort").onclick=()=>{sortByTime($("#tx-sort").value==="purchase");reset()};
+    const form=$("#tx-period"),[start,end]=form.querySelectorAll("input");
+    start.max=end.max=lastDays(1).end;
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const span=(Date.parse(end.value)-Date.parse(start.value))/86400000;
+      if(span<0||span>=90){msg("请选择连续 1 至 90 天。");return}
+      setPeriod("custom",{start:start.value,end:end.value});reset();
+    };
+    $(".tx-dates").onclick=e=>{
+      const key=e.target.dataset.range;
+      if(!key)return;
+      if(key==="custom"){
+        form.hidden=false;start.value=period?.start||lastDays(7).start;end.value=period?.end||lastDays(1).end;
+        start.focus();return;
+      }
+      const yesterday=lastDays(2).start;
+      setPeriod(key,key==="all"?null:key==="yesterday"?{start:yesterday,end:yesterday}:lastDays({today:1,week:7,month:30}[key]));
+      reset();
+    };
+  }
   for(const field of document.querySelectorAll("#view select[id^=tx-]"))field.onchange=reset;
   $("#record-rows").onclick=async e=>{
     const detail=e.target.closest("[data-detail]");
@@ -388,6 +439,7 @@ function profile(u,panel="summary") {
       ["剩余次数", num(u.Credits)],
       ["累计发送", num(u.Confirmed)],
       ["绑定设备", num(u.Devices)],
+      ...(u.RelayToday ? [["今日中转时长",lineDuration(Math.floor(u.RelayToday.Micros/1e6))],["今日中转下行",volume(u.RelayToday.Bytes)],["今日最近中转操作",u.RelayToday.LastInput?beijing(u.RelayToday.LastInput*1000):"暂无上报"]] : []),
       ["赠送权益到期", date(u.GrantUntil)],
       ["订阅到期", date(u.SubscriptionUntil)],
       ["限额执行", u.Enforced ? "已开启" : "未开启"],
@@ -979,8 +1031,9 @@ async function route() {
     }
     if(section==="email-access"){const data=await request(section);if(v===epoch)emailAccessPanel(data);return;}
     if(section==="mail"){const data=await request("mail");if(epoch===v)mailPanel(data);return;}
-    const s = await request(["overview","routes"].includes(section) ? ledgerQuery() : "configuration");
-    if (epoch === v) ({ overview:ledgerOverview,routes:ledgerRoutes, policy, offers })[section](s);
+    if(section==="routes"){ledgerRoutes();return;}
+    const s = await request(section==="overview" ? ledgerQuery() : "configuration");
+    if (epoch === v) ({ overview:ledgerOverview, policy, offers })[section](s);
   } catch (e) {
     if (epoch === v) {
       $("#view").textContent = "";

@@ -179,6 +179,9 @@ func (h *host) streamVideo(ctx context.Context, target string, valid func() bool
 type qualityKey struct{}
 
 func videoProfile(ctx context.Context) (int, string) {
+	if ctx.Value(weakDirectKey{}) == true {
+		return 960, "950k"
+	}
 	switch ctx.Value(qualityKey{}) {
 	case "direct-fast":
 		return 960, "2200k"

@@ -133,7 +133,7 @@ bash Android/build-preview.sh
 
 Find the arm64 debug APK in `build/android-preview/`. This repository includes the preview build process only.
 
-On Android, **Settings → Built-in Tailscale** runs an embedded [Tailscale](https://github.com/tailscale/tailscale) `tsnet` node inside the app. Sign in with an auth key or a browser login link to join your tailnet for the Tailscale direct path; it does not install the Tailscale app or occupy the system VPN slot. While connected, you can pick an Exit Node (optionally keeping its LAN reachable), accept subnet routes, inspect learned routes and the tailnet device list, and resolve MagicDNS names. These settings only affect the app's embedded socket, not system networking. Login state and routing preferences stay in app-private storage, and the node state is cleared when you sign out.
+**Experimental branch only.** On Android, **Settings → Built-in Tailscale** runs an embedded [Tailscale](https://github.com/tailscale/tailscale) `tsnet` node inside the app. Sign in with an auth key or a browser login link to join your tailnet for the Tailscale direct path; it does not install the Tailscale app or occupy the system VPN slot. While connected, you can pick an Exit Node (optionally keeping its LAN reachable), accept subnet routes, inspect learned routes and the tailnet device list, and resolve MagicDNS names. These settings only affect the app's embedded socket, not system networking. Login state and routing preferences stay in app-private storage, and the node state is cleared when you sign out.
 
 </details>
 
@@ -151,6 +151,10 @@ This produces the x64 host executable. Supply WebView2 and the video helper sepa
 </details>
 
 <a id="en-configure"></a>
+
+## Sharkode Pilot
+
+[Set up and test Pilot](Experiments/Pilot/README.md) on a Mac host. Connect a paired phone directly to the main display. Voice commands use your own speech and model configuration. Pilot and Skydive share the mobile access policy.
 
 ## Connect to your own services
 
@@ -193,6 +197,13 @@ The sharks on the cover come from the app’s ASCII scene. Here are the projects
 | [Sparkle](https://github.com/sparkle-project/Sparkle) | macOS updates. [License](ThirdParty/Sparkle-LICENSE) |
 | [Tailscale](https://github.com/tailscale/tailscale) · tsnet | Embedded Android tailnet node that does not occupy the system VPN slot. [Notices](ThirdParty/Peer-NOTICES.txt) · [BSD-3-Clause](https://github.com/tailscale/tailscale/blob/main/LICENSE) |
 | [Apache ECharts](https://github.com/apache/echarts) · [Tom Select](https://github.com/orchidjs/tom-select) | Charts and filters for the admin console. [Assets and licenses](Web/console-kit/vendor/) |
+
+## Community contributors
+
+| Contributor | Contribution |
+| --- | --- |
+| [BlanCat (@BlanCatOra)](https://github.com/BlanCatOra) | [#2](https://github.com/challmy/Sharkode/pull/2) · Embedded Tailscale for Android and connection tests. Available on the [experimental branch](https://github.com/challmy/Sharkode/tree/experimental/tailscale) only. |
+| [山川 (@shanchuan1)](https://github.com/shanchuan1) | [#57](https://github.com/challmy/Sharkode/pull/57) · Bilingual pull request template and issue chooser. |
 
 ## Contact and contributing
 
@@ -333,7 +344,7 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 bash Android/build-preview.sh
 ```
 
-Android 客户端内置 [Tailscale](https://github.com/tailscale/tailscale) `tsnet` 节点：在“设置 → 内置 Tailscale”中通过 Auth Key 或浏览器登录加入自己的 tailnet，应用内即可建立“Tailscale 虚拟网络直连”，不需要安装系统 Tailscale，也不会占用系统 VPN 槽位。连接后可选择 Exit Node（含是否允许访问其局域网）、接受子网路由、查看已学习网段与 tailnet 设备列表，并按 MagicDNS 名称解析地址；这些能力仅作用于应用内嵌 socket，不改变系统网络。登录状态与路由偏好保存在应用私有数据目录，退出登录时会清除节点状态。
+**仅限实验分支，默认关闭。** Android 客户端内置 [Tailscale](https://github.com/tailscale/tailscale) `tsnet` 节点：在“设置 → 内置 Tailscale”中通过 Auth Key 或浏览器登录加入自己的 tailnet，应用内即可建立“Tailscale 虚拟网络直连”，不需要安装系统 Tailscale，也不会占用系统 VPN 槽位。连接后可选择 Exit Node（含是否允许访问其局域网）、接受子网路由、查看已学习网段与 tailnet 设备列表，并按 MagicDNS 名称解析地址；这些能力仅作用于应用内嵌 socket，不改变系统网络。登录状态与路由偏好保存在应用私有数据目录，退出登录时会清除节点状态。
 
 在 `build/android-preview/` 查看 arm64 调试包。仓库只附带预览构建流程。
 
@@ -353,6 +364,10 @@ mkdir -p build
 </details>
 
 <a id="configure"></a>
+
+## Sharkode Pilot
+
+在 Mac 上配置模型及权限，手机直连主屏幕后选择 Pilot。移动端与 Skydive 共用权益开关。参见 [Pilot 配置和测试](Experiments/Pilot/README.md)。
 
 ## 接入自建服务
 
@@ -395,6 +410,13 @@ git grep -n -E 'example[.]invalid|gateway.*example.*invalid|192[.]0[.]2[.]45|REP
 | [Sparkle](https://github.com/sparkle-project/Sparkle) | macOS 应用更新。[许可文件](ThirdParty/Sparkle-LICENSE) |
 | [Tailscale](https://github.com/tailscale/tailscale) · tsnet | Android 应用内嵌 tailnet 节点，不占用系统 VPN 槽位。[依赖声明](ThirdParty/Peer-NOTICES.txt) · [BSD-3-Clause](https://github.com/tailscale/tailscale/blob/main/LICENSE) |
 | [Apache ECharts](https://github.com/apache/echarts) · [Tom Select](https://github.com/orchidjs/tom-select) | 管理后台的趋势图和筛选控件。[第三方资源与许可](Web/console-kit/vendor/) |
+
+## 社区贡献者
+
+| 贡献者 | 贡献内容 |
+| --- | --- |
+| [BlanCat (@BlanCatOra)](https://github.com/BlanCatOra) | [#2](https://github.com/challmy/Sharkode/pull/2) · Android 内置 Tailscale 与连接测试，目前仅在[实验分支](https://github.com/challmy/Sharkode/tree/experimental/tailscale)提供。 |
+| [山川 (@shanchuan1)](https://github.com/shanchuan1) | [#57](https://github.com/challmy/Sharkode/pull/57) · 双语 PR 模板与 Issue 分类入口。 |
 
 ## 联系作者
 

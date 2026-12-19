@@ -61,6 +61,7 @@ type gateway struct {
 	androidSignals androidWaiters
 	deliverNotice  func(phoneAnnouncement, noticeSub, string) int
 	eraseMu        sync.Mutex
+	media          *mediaBudget
 	routes         routeMeter
 	mailer         func(letter) error
 	directory      accountDirectory
@@ -241,6 +242,9 @@ func (g *gateway) route(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if op == "call" && directOnly(user) && !allowDirectCall(w, r) {
+		if r.Header.Get("X-Sharkode-Video") == "relay" {
+			g.routes.live.relayIssue(user, id, "direct_required")
+		}
 		return
 	}
 	slots := g.requests
@@ -315,6 +319,10 @@ func (g *gateway) route(w http.ResponseWriter, r *http.Request) {
 	case "call":
 		access, ok := g.checkRelay(w, user, r.Header.Get("X-Sharkode-Video") == "relay")
 		if !ok {
+			if r.Header.Get("X-Sharkode-Video") == "relay" {
+				g.routes.live.client(user, id, r, false)
+				g.routes.live.relayIssue(user, id, access.denied)
+			}
 			return
 		}
 		j := &job{access, packet, make(chan envelope, 1), ctx}
@@ -339,6 +347,9 @@ func (g *gateway) route(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			if interactive && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				g.addRoute(day+"pickupTimeout", 1)
+				if r.Header.Get("X-Sharkode-Video") == "relay" {
+					g.routes.live.relayIssue(user, id, "pickupTimeout")
+				}
 			}
 			w.WriteHeader(504)
 			return
@@ -364,7 +375,7 @@ func (g *gateway) route(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "direct_required", http.StatusForbidden)
 				return
 			}
-			n := g.forward(w, reply, j.access, false)
+			n := g.forward(g.replyWriter(w, r, j.access.tier), reply, j.access, false)
 			if tag := r.Header.Get("X-Sharkode-Video"); tag != "" && n > 0 {
 				g.routes.live.client(user, id, r, false)
 				if tag == "relay" {
@@ -374,6 +385,9 @@ func (g *gateway) route(w http.ResponseWriter, r *http.Request) {
 					if kind != "open" && kind != "still" {
 						kind = "pull"
 					}
+					if kind != "open" {
+						g.tallyRelay(user, id, int64(n), false, time.Now())
+					}
 					g.routes.live.observeReply(user, id, tag, int64(n), kind, start)
 				} else {
 					g.routes.live.record(user, id, tag)
@@ -382,6 +396,9 @@ func (g *gateway) route(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			if interactive && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				g.addRoute(day+"replyTimeout", 1)
+				if r.Header.Get("X-Sharkode-Video") == "relay" {
+					g.routes.live.relayIssue(user, id, "replyTimeout")
+				}
 			}
 			w.WriteHeader(504)
 		}
@@ -441,7 +458,7 @@ func (g *gateway) handler() http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		mux.ServeHTTP(w, r)
+		g.serveMetered(mux, w, r)
 	})
 }
 func run() error {
@@ -492,6 +509,10 @@ func run() error {
 		return errors.New("invalid session key")
 	}
 	g := &gateway{dir: dir, signing: signing, lanes: map[string]*lane{}, attempts: map[string][]time.Time{}, polls: make(chan struct{}, 5000), requests: make(chan struct{}, 5000), auth: make(chan struct{}, 3)}
+	g.media, err = newMediaBudget(os.Getenv("SHARKODE_RELAY_KBPS"))
+	if err != nil {
+		return err
+	}
 	biz, e := openBusiness(dir)
 	if e != nil {
 		return e

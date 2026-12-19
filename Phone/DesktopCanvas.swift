@@ -20,6 +20,13 @@ private actor EdgeFrost {
     }
 }
 
+func desktopSwipe(_ direction:String,windows:Bool)->Gesture {
+    if !windows {return .spaceSwipe(direction)}
+    if direction=="↑" {return .manualKey("Win|Tab")}
+    if direction=="↓" {return .manualKey("Win|d")}
+    return .manualKey("Win|⌃|"+direction)
+}
+
 /// Keep the last zoom and pan position when a new frame has the same dimensions.
 struct DesktopCanvas: UIViewRepresentable {
     let image: UIImage
@@ -51,6 +58,7 @@ struct DesktopCanvas: UIViewRepresentable {
         var start:CGFloat=0, end:CGFloat=0, progress:CGFloat=0
     }
     var keyboardFit=KeyboardFit()
+    var switchDesktop:((String)->Void)?
     let tap: (Double, Double) -> Void
     let scroll: @MainActor (Double, Double, Int) async -> Bool
 
@@ -80,6 +88,7 @@ struct DesktopCanvas: UIViewRepresentable {
         view.accessibilityValue = windowTitle
         view.precise = precise
         view.onTap = tap
+        view.switchDesktop = switchDesktop
         view.onScroll = scroll
         view.fitInside=fitInside
         view.fitEntireScreen=fitEntireScreen
@@ -224,6 +233,16 @@ struct DesktopCanvas: UIViewRepresentable {
         }
         private var fitDirty=false
         var onTap: ((Double, Double) -> Void)?
+        var switchDesktop:((String)->Void)?
+        private var switched=false
+        @objc private func threeFinger(_ pan:UIPanGestureRecognizer) {
+            if pan.state == .began {switched=false}
+            guard !switched,pan.state == .began || pan.state == .changed || pan.state == .ended else {return}
+            let d=pan.translation(in:self)
+            guard abs(d.x)>=24,abs(d.x)>abs(d.y) else {return}
+            switched=true
+            switchDesktop?(d.x<0 ? "→":"←")
+        }
         var onScroll: (@MainActor (Double, Double, Int) async -> Bool)?
         private var scrollTask: Task<Void, Never>?
         var precise = false
@@ -255,6 +274,10 @@ struct DesktopCanvas: UIViewRepresentable {
             once.delaysTouchesEnded = false
             addGestureRecognizer(once)
             panGestureRecognizer.minimumNumberOfTouches = 2
+            panGestureRecognizer.maximumNumberOfTouches = 2
+            let spaces=UIPanGestureRecognizer(target:self,action:#selector(threeFinger(_:)))
+            spaces.minimumNumberOfTouches=3;spaces.maximumNumberOfTouches=3
+            addGestureRecognizer(spaces)
             let remotePan = UIPanGestureRecognizer(target: self, action: #selector(wheel(_:)))
             remotePan.maximumNumberOfTouches = 1
             addGestureRecognizer(remotePan)
@@ -660,7 +683,7 @@ struct ManualGlassPad: View {
                         let x=Int(d.x.rounded()),y=Int(d.y.rounded())
                         if x != 0 || y != 0 {enqueue(relative ? .padRelative("wheel",Double(x),Double(y)) : .padWheel(cursor.x,cursor.y,x,y))}
                     },tap:{secondary in enqueue(relative ? .padRelative(secondary ? "secondary":"click",0,0) : (secondary ? .secondaryClick(cursor.x,cursor.y):.click(cursor.x,cursor.y)))},
-                    swipe:{dir in enqueue(.spaceSwipe(dir))},
+                    swipe:{dir in enqueue(desktopSwipe(dir,windows:model.snapshot?.hostPlatform=="windows"))},
                     mac:macGestures,
                     zoom:{enqueue(.manualKey((windowsKeyboard ? "⌃":"⌘") + ($0 ? "|=":"|-")))},
                     rotate:{enqueue(.padRotate($0))},
@@ -728,7 +751,7 @@ private struct PadTouches:UIViewRepresentable {
         let twice=UITapGestureRecognizer(target:context.coordinator,action:#selector(Coordinator.twice));twice.numberOfTapsRequired=2;v.addGestureRecognizer(twice)
         let pan=UIPanGestureRecognizer(target:context.coordinator,action:#selector(Coordinator.pan(_:)))
         pan.maximumNumberOfTouches=2
-        if mac {
+        do {
             let spaces=SpacePan(target:context.coordinator,action:#selector(Coordinator.space(_:)))
             spaces.minimumNumberOfTouches=3;spaces.maximumNumberOfTouches=4
             spaces.delegate=context.coordinator
@@ -886,7 +909,7 @@ private struct PadTouches:UIViewRepresentable {
         @objc func space(_ p:SpacePan){
             if p.state == .began {didSwipe=false}
             let d=p.translation(in:p.view)
-            if pad.mac, !didSwipe,(p.state == .began || p.state == .changed || p.state == .ended),max(abs(d.x),abs(d.y))>=24 {
+            if !didSwipe,(p.state == .began || p.state == .changed || p.state == .ended),max(abs(d.x),abs(d.y))>=24 {
                 didSwipe=true
                 pad.swipe(abs(d.x)>abs(d.y) ? (d.x<0 ? "→":"←"):(d.y<0 ? "↑":"↓"))
             }

@@ -24,3 +24,35 @@ func planVoiceFocus(ctx screenContext, app string, automatic bool, tappedTitle s
 	}
 	return keepFocus, nil
 }
+
+// Request foreground only for explicit selection/input. If another app
+// intervenes, never fight it or retry a keystroke.
+func confirmForeground(target uintptr, observe func() uintptr, valid func() bool, request func(), pause func(), retry bool) bool {
+	if target == 0 || !valid() {
+		return false
+	}
+	prior := observe()
+	if prior == target {
+		return true
+	}
+	request()
+	for tick := 1; tick <= 24; tick++ {
+		pause()
+		top := observe()
+		if top == target {
+			return valid()
+		}
+		if top != 0 && top != prior {
+			return false
+		}
+		if tick == 10 {
+			if !retry || !valid() {
+				return false
+			}
+			if top != 0 && top == prior {
+				request()
+			}
+		}
+	}
+	return false
+}

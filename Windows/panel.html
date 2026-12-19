@@ -55,7 +55,7 @@ body:has(.preferences) .sea{opacity:.13}
 #vpn code,#vpn pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#26251b09;border-radius:7px;padding:8px;margin:7px 0}
 #vpn p{margin:8px 0}
 @media(max-width:440px){main:has(.preferences){padding:12px;gap:12px}.preference-group{padding-inline:12px}.segments span{font-size:12px}.preference button:not(.access){padding-inline:8px}}
-</style><body>{{if .Animation}}<iframe class="sea" src="{{.Ocean}}" title="" aria-hidden="true" tabindex="-1" sandbox="allow-scripts"></iframe>{{end}}<main data-revision="{{.Revision}}" data-bound="{{if .User}}yes{{else}}no{{end}}">
+[popover]{width:min(280px,78vw);padding:16px;border:1px solid #24221f23;border-radius:14px;background:#fff;color:#282823;box-shadow:0 8px 30px #0002;font-size:13px;line-height:1.6}.preference button[popovertarget$="-info"]{background:none;border:none;padding:4px;color:#64645e;font-size:17px}</style><body>{{if .Animation}}<iframe class="sea" src="{{.Ocean}}" title="" aria-hidden="true" tabindex="-1" sandbox="allow-scripts"></iframe>{{end}}<main data-revision="{{.Revision}}" data-bound="{{if .User}}yes{{else}}no{{end}}">
 <header><img class="mark" src="data:image/png;base64,{{.Mark}}" alt=""><img class="wordmark" src="data:image/png;base64,{{.Wordmark}}" alt="Sharkode"><div class="status"><strong>{{.Computer}}</strong><span class="presence" data-tone="{{.Tone}}">{{.Status}}</span></div>
 {{if eq .View "settings"}}<a class="back" href="?page=home" aria-label="{{tr $.Language "返回"}}">‹</a>{{else}}<a href="?page=settings" aria-label="{{tr $.Language "设置"}}">⚙</a>{{end}}</header>
 {{if eq .View "forget"}}<h2>{{tr $.Language "退出账号并解除绑定？"}}</h2><p>{{tr .Language "退出 %@ 后，所有已配对的手机将无法连接这台电脑。" .User}}</p>{{if .Error}}<p role="alert">{{tr $.Language .Error}}</p>{{end}}<form method="post"><button name="action" value="forget">{{tr $.Language "退出并解绑"}}</button> <a href="?page=settings#account">{{tr $.Language "取消"}}</a></form>{{end}}
@@ -77,7 +77,18 @@ body:has(.preferences) .sea{opacity:.13}
 <div class="preference-group">
 <form method="post" class="preference"><input type="hidden" name="enabled" value="{{if .AutoStart}}false{{else}}true{{end}}"><button class="access" role="switch" aria-checked="{{.AutoStart}}" name="action" value="autostart"><span class="setting-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v9M6 5a9 9 0 1 0 12 0"/></svg><span>{{tr $.Language "开机自动启动"}}</span></span><span class="switch" aria-hidden="true"></span></button></form>
 <form method="post" class="preference"><input type="hidden" name="enabled" value="{{if .KeepRunning}}false{{else}}true{{end}}"><button class="access" role="switch" aria-checked="{{.KeepRunning}}" name="action" value="keep-running"><span class="setting-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM3 9h18M6 6.5h.1M9 6.5h.1"/></svg><span>{{tr $.Language "关闭窗口后继续运行"}}</span></span><span class="switch" aria-hidden="true"></span></button></form>
-{{if .User}}<form class="preference" method="post"><label><span class="setting-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg><span>{{tr $.Language "保持唤醒"}}</span></span> <select name="mode"><option value="system" {{if eq .Wake "system"}}selected{{end}}>{{tr $.Language "按系统设置"}}</option><option value="ac" {{if eq .Wake "ac"}}selected{{end}}>{{tr $.Language "仅接电源"}}</option><option value="always" {{if eq .Wake "always"}}selected{{end}}>{{tr $.Language "始终"}}</option></select></label> <button name="action" value="wake">{{tr $.Language "应用"}}</button><p>{{tr $.Language "此处管理空闲息屏。要合盖继续连接，请在 Windows 电源选项的“选择关闭盖子的功能”中，将对应供电方式设为“不采取任何操作”。"}}</p></form>{{end}}
+{{if .User}}<form class="preference" method="post"><label><span class="setting-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg><span>{{tr $.Language "保持唤醒"}}</span></span> <select name="mode"><option value="system" {{if eq .Wake "system"}}selected{{end}}>{{tr $.Language "按系统设置"}}</option><option value="online" {{if eq .Wake "online"}}selected{{end}}>{{tr $.Language "接电息屏在线"}}</option><option value="ac" {{if eq .Wake "ac"}}selected{{end}}>{{tr $.Language "仅接电源"}}</option><option value="always" {{if eq .Wake "always"}}selected{{end}}>{{tr $.Language "始终"}}</option></select></label> <button type="button" popovertarget="wake-info" aria-label="保持唤醒说明">ⓘ</button><button name="action" value="wake">{{tr $.Language "应用"}}</button><div popover id="wake-info">{{tr $.Language "接电息屏在线允许显示器关闭。若要合盖使用，请同时将接电合盖动作设为不采取任何操作。"}}</div></form>{{end}}
+{{if and .User .Lid}}<form class="preference" method="post">
+<span>合盖不息屏</span>
+<div popover id="lid-info">仅在接电时临时修改合盖动作，内屏仍会关闭。到期、拔电或正常退出时尝试恢复。异常退出后请检查电源计划。请保持通风，勿放入包内。</div>
+{{if eq .Lid "不采取任何操作"}}<button type="button" popovertarget="lid-info">ⓘ</button>已由系统管理
+{{else if or (eq .Lid "睡眠") (eq .Lid "休眠") (eq .Lid "关机")}}
+<select name="lid" aria-label="持续时间"><option value="30">30 分钟</option><option value="60">1 小时</option><option value="120">2 小时</option><option value="240">4 小时</option><option value="480">8 小时</option></select>
+<button type="button" popovertarget="lid-info" aria-label="合盖说明">ⓘ</button>
+<button type="button" popovertarget="lid-start">开启</button>
+<div popover id="lid-start"><label><input type="checkbox" required name="confirmed" value="yes"> 确认临时修改接电合盖动作。仅限通风桌面，勿放入包内。异常退出后请检查电源计划。</label><button name="action" value="lid">确认开启</button></div>
+{{else}}<span>{{.Lid}}</span><input type="hidden" name="lid" value="0"><button type="button" popovertarget="lid-info">ⓘ</button><button name="action" value="lid">结束</button>{{end}}
+</form>{{end}}
 </div>
 <h2>{{tr $.Language "个性化"}}</h2>
 <div class="preference-group">
@@ -89,7 +100,8 @@ body:has(.preferences) .sea{opacity:.13}
 {{if and .User .Allowed}}
 <h2>{{tr $.Language "连接设置"}}</h2>
 <form method="post" class="preference"><input type="hidden" name="enabled" value="{{if .TemporaryMapping}}false{{else}}true{{end}}"><button class="access" role="switch" aria-checked="{{.TemporaryMapping}}" name="action" value="temporary-mapping"><span class="setting-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c6 5 6 13 0 18-6-5-6-13 0-18"/></svg><span>{{tr $.Language "允许临时端口映射"}}</span></span><span class="switch" aria-hidden="true"></span></button></form>
-<p>{{tr $.Language "重试直连时可向路由器申请一个临时 UDP 端口，停止共享时释放。请在不信任的网络上关闭此选项。"}}</p>
+{{if .TemporaryMapping}}<form method="post" class="preference"><input type="hidden" name="enabled" value="{{if .InitialMapping}}false{{else}}true{{end}}"><button class="access" role="switch" aria-checked="{{.InitialMapping}}" name="action" value="initial-mapping"><span class="setting-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c6 5 6 13 0 18-6-5-6-13 0-18"/></svg><span>{{tr $.Language "首次直连也尝试映射"}}</span></span><span class="switch" aria-hidden="true"></span></button></form>{{end}}
+<p>{{tr $.Language "尝试直连时可向路由器申请一个临时 UDP 端口，停止共享时释放。请在不信任的网络上关闭此选项。"}}</p>
 {{end}}
 <h2>{{tr $.Language "隐私屏"}}</h2>
 <div class="preference-group">

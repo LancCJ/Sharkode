@@ -108,7 +108,33 @@ func (s *controllingSelector) tryNomination(schedule bool) bool {
 	if p == nil {
 		return false
 	}
-	due := s.startTime.Add(max(s.acceptanceWait(p.Local), s.acceptanceWait(p.Remote)))
+	wait := max(s.acceptanceWait(p.Local), s.acceptanceWait(p.Remote))
+	// Only compare proven paths. Never hold back a working LAN path to wait for IPv6.
+	if ranker, ok := a.net.(interface{ InitialRank(string, string) int }); ok && p.state == CandidatePairStateSucceeded {
+		rank := ranker.InitialRank(p.Local.Address(), p.Remote.Address())
+		if wait > 0 {
+			for _, other := range a.checklist {
+				if other.state != CandidatePairStateSucceeded || other.CurrentRoundTripTime() <= 0 || other.CurrentRoundTripTime() > p.CurrentRoundTripTime() {
+					continue
+				}
+				score := ranker.InitialRank(other.Local.Address(), other.Remote.Address())
+				better := score > rank
+				if policy, ok := a.net.(interface {
+					PreferInitial(float64, float64, int, int) bool
+				}); ok {
+					better = policy.PreferInitial(p.CurrentRoundTripTime(), other.CurrentRoundTripTime(), rank, score)
+				}
+				if better && s.isNominatable(other.Local) && s.isNominatable(other.Remote) {
+					p, rank = other, score
+					wait = max(s.acceptanceWait(p.Local), s.acceptanceWait(p.Remote))
+				}
+			}
+		}
+		if rank == 2 && wait > 45*time.Millisecond {
+			wait = 45 * time.Millisecond
+		}
+	}
+	due := s.startTime.Add(wait)
 	if time.Now().Before(due) {
 		if schedule && (s.nextChoice == nil || due.Before(s.choiceDue)) {
 			s.clearChoice()

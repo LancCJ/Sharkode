@@ -50,3 +50,35 @@ func TestExpiredVoiceTapDoesNotRequestAutomaticFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestConfirmForeground(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		start, after             uintptr
+		activateAt, invalidateAt int
+		retry, want              bool
+		calls                    int
+	}{
+		{"already", 2, 2, 0, 0, true, true, 0},
+		{"slow", 1, 1, 15, 0, true, true, 2},
+		{"refused", 1, 1, 0, 0, true, false, 2},
+		{"dialog", 1, 3, 0, 0, true, false, 1},
+		{"changed", 1, 1, 0, 10, true, false, 1},
+		{"invalid on arrival", 1, 1, 6, 6, true, false, 1},
+		{"click", 1, 1, 15, 0, false, false, 1},
+	} {
+		tick, n := 0, 0
+		ok := confirmForeground(2, func() uintptr {
+			if tick == 0 {
+				return tc.start
+			}
+			if tick == tc.activateAt {
+				return 2
+			}
+			return tc.after
+		}, func() bool { return tc.invalidateAt == 0 || tick < tc.invalidateAt }, func() { n++ }, func() { tick++ }, tc.retry)
+		if ok != tc.want || n != tc.calls {
+			t.Errorf("%s got %v calls=%d", tc.name, ok, n)
+		}
+	}
+}

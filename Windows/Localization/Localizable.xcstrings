@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "当前关注的窗口": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "当前关注的窗口"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前關注的視窗"}}, "en": {"stringUnit": {"state": "translated", "value": "Watched windows"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知中のウインドウ"}}, "ko": {"stringUnit": {"state": "translated", "value": "알림을 받는 창"}}, "es": {"stringUnit": {"state": "translated", "value": "Ventanas seguidas"}}}},
+    "取消关注": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "取消关注"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "取消關注"}}, "en": {"stringUnit": {"state": "translated", "value": "Unfollow"}}, "ja": {"stringUnit": {"state": "translated", "value": "解除"}}, "ko": {"stringUnit": {"state": "translated", "value": "해제"}}, "es": {"stringUnit": {"state": "translated", "value": "Dejar de seguir"}}}},
+    "暂无关注的窗口": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "暂无关注的窗口"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "暫無關注的視窗"}}, "en": {"stringUnit": {"state": "translated", "value": "No watched windows"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知中のウインドウはありません"}}, "ko": {"stringUnit": {"state": "translated", "value": "알림을 받는 창이 없습니다"}}, "es": {"stringUnit": {"state": "translated", "value": "No sigues ninguna ventana"}}}},
+    "取消全部关注": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "取消全部关注"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "取消全部關注"}}, "en": {"stringUnit": {"state": "translated", "value": "Unfollow all"}}, "ja": {"stringUnit": {"state": "translated", "value": "すべて解除"}}, "ko": {"stringUnit": {"state": "translated", "value": "모두 해제"}}, "es": {"stringUnit": {"state": "translated", "value": "Dejar de seguir todas"}}}},
+    "取消所有窗口的任务提醒？": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "取消所有窗口的任务提醒？"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "取消所有視窗的任務提醒？"}}, "en": {"stringUnit": {"state": "translated", "value": "Stop task alerts for all windows?"}}, "ja": {"stringUnit": {"state": "translated", "value": "すべてのウインドウのタスク通知を解除しますか？"}}, "ko": {"stringUnit": {"state": "translated", "value": "모든 창의 작업 알림을 해제할까요?"}}, "es": {"stringUnit": {"state": "translated", "value": "¿Desactivar los avisos de tareas de todas las ventanas?"}}}},
+    "电脑": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "电脑"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "電腦"}}, "en": {"stringUnit": {"state": "translated", "value": "Computer"}}, "ja": {"stringUnit": {"state": "translated", "value": "コンピュータ"}}, "ko": {"stringUnit": {"state": "translated", "value": "컴퓨터"}}, "es": {"stringUnit": {"state": "translated", "value": "Ordenador"}}}},
+    "任务窗口": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "任务窗口"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "任務視窗"}}, "en": {"stringUnit": {"state": "translated", "value": "Task window"}}, "ja": {"stringUnit": {"state": "translated", "value": "タスクウインドウ"}}, "ko": {"stringUnit": {"state": "translated", "value": "작업 창"}}, "es": {"stringUnit": {"state": "translated", "value": "Ventana de tarea"}}}},
+    "灵动岛数字代表关注的窗口数。取消关注只会停止提醒，不会关闭窗口。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "灵动岛数字代表关注的窗口数。取消关注只会停止提醒，不会关闭窗口。"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "動態島的數字代表關注的視窗數。取消關注只會停止提醒，不會關閉視窗。"}}, "en": {"stringUnit": {"state": "translated", "value": "The number on the Dynamic Island counts watched windows. Unfollowing stops alerts and leaves the window open."}}, "ja": {"stringUnit": {"state": "translated", "value": "Dynamic Island の数字は通知中のウインドウ数です。解除してもウインドウは閉じません。"}}, "ko": {"stringUnit": {"state": "translated", "value": "Dynamic Island의 숫자는 알림을 받는 창의 수입니다. 알림을 해제해도 창은 닫히지 않습니다."}}, "es": {"stringUnit": {"state": "translated", "value": "La cifra de la Dynamic Island indica cuántas ventanas sigues. Dejar de seguir una ventana desactiva sus avisos sin cerrarla."}}}},
+    "未能取消的窗口已保留，可再次点击取消关注。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "未能取消的窗口已保留，可再次点击取消关注。"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "未能取消的視窗已保留，可再次點選取消關注。"}}, "en": {"stringUnit": {"state": "translated", "value": "Some windows are still on the list. Tap Unfollow again to retry."}}, "ja": {"stringUnit": {"state": "translated", "value": "解除できなかったウインドウが残っています。もう一度「解除」をタップしてください。"}}, "ko": {"stringUnit": {"state": "translated", "value": "해제하지 못한 창이 남아 있습니다. 해제를 다시 탭하세요."}}, "es": {"stringUnit": {"state": "translated", "value": "Algunas ventanas siguen en la lista. Pulsa otra vez para dejar de seguirlas."}}}},
+    "暂时无法核对关注状态，正在显示本机记录。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "暂时无法核对关注状态，正在显示本机记录。"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "暫時無法核對關注狀態，正在顯示本機記錄。"}}, "en": {"stringUnit": {"state": "translated", "value": "Couldn’t verify subscriptions. Showing records from this device."}}, "ja": {"stringUnit": {"state": "translated", "value": "通知設定を確認できないため、このデバイスの記録を表示しています。"}}, "ko": {"stringUnit": {"state": "translated", "value": "알림 상태를 확인할 수 없어 이 기기의 기록을 표시합니다."}}, "es": {"stringUnit": {"state": "translated", "value": "No se ha podido verificar la lista. Se muestran los datos de este dispositivo."}}}},
+    "通知与语音": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "通知与语音"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "通知與語音"}}, "en": {"stringUnit": {"state": "translated", "value": "Notifications & Voice"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知と音声"}}, "ko": {"stringUnit": {"state": "translated", "value": "알림 및 음성"}}, "es": {"stringUnit": {"state": "translated", "value": "Notificaciones y voz"}}}},
+    "语音与通知": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "语音与通知"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "語音與通知"}}, "en": {"stringUnit": {"state": "translated", "value": "Voice & Notifications"}}, "ja": {"stringUnit": {"state": "translated", "value": "音声と通知"}}, "ko": {"stringUnit": {"state": "translated", "value": "음성 및 알림"}}, "es": {"stringUnit": {"state": "translated", "value": "Voz y notificaciones"}}}},
     "Tailscale 虚拟网络直连": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "Tailscale 虚拟网络直连"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "Tailscale 虛擬網路直連"}}, "en": {"stringUnit": {"state": "translated", "value": "Tailscale direct"}}, "ja": {"stringUnit": {"state": "translated", "value": "Tailscale 仮想網"}}, "ko": {"stringUnit": {"state": "translated", "value": "Tailscale 직접 연결"}}, "es": {"stringUnit": {"state": "translated", "value": "Red Tailscale"}}}},
     "IPv6 公网直连": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "IPv6 公网直连"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "IPv6 公網直連"}}, "en": {"stringUnit": {"state": "translated", "value": "Public IPv6"}}, "ja": {"stringUnit": {"state": "translated", "value": "IPv6 直接接続"}}, "ko": {"stringUnit": {"state": "translated", "value": "공용 IPv6 연결"}}, "es": {"stringUnit": {"state": "translated", "value": "IPv6 pública"}}}},
     "IPv4 NAT 穿透直连": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "IPv4 NAT 穿透直连"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "IPv4 NAT 穿透直連"}}, "en": {"stringUnit": {"state": "translated", "value": "IPv4 NAT traversal"}}, "ja": {"stringUnit": {"state": "translated", "value": "IPv4 NAT 越え"}}, "ko": {"stringUnit": {"state": "translated", "value": "IPv4 NAT 통과"}}, "es": {"stringUnit": {"state": "translated", "value": "IPv4 con NAT"}}}},
@@ -12,6 +24,7 @@
     "中转延迟仅计手机至服务器": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "中转延迟仅计手机至服务器"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "中繼延遲僅計裝置至伺服器"}}, "en": {"stringUnit": {"state": "translated", "value": "Relay latency is measured to the server only"}}, "ja": {"stringUnit": {"state": "translated", "value": "中継遅延はサーバーまでの往復時間です"}}, "ko": {"stringUnit": {"state": "translated", "value": "중계 지연은 서버까지의 왕복 시간입니다"}}, "es": {"stringUnit": {"state": "translated", "value": "La latencia de enlace solo mide hasta el servidor"}}}},
     "局域网直连": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "局域网直连"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "區域網路直連"}}, "en": {"stringUnit": {"state": "translated", "value": "LAN direct"}}, "ja": {"stringUnit": {"state": "translated", "value": "LAN 直結"}}, "ko": {"stringUnit": {"state": "translated", "value": "LAN 직접 연결"}}, "es": {"stringUnit": {"state": "translated", "value": "LAN directa"}}}},
     "画面已连接": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "画面已连接"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "畫面已連線"}}, "en": {"stringUnit": {"state": "translated", "value": "Screen connected"}}, "ja": {"stringUnit": {"state": "translated", "value": "画面に接続しました"}}, "ko": {"stringUnit": {"state": "translated", "value": "화면 연결됨"}}, "es": {"stringUnit": {"state": "translated", "value": "Pantalla conectada"}}}},
+    "中转已连接，等待电脑画面": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "中转已连接，等待电脑画面"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "中繼已連線，等待電腦畫面"}}, "en": {"stringUnit": {"state": "translated", "value": "Relay connected. Waiting for video"}}, "ja": {"stringUnit": {"state": "translated", "value": "中継に接続済み。映像を待っています"}}, "ko": {"stringUnit": {"state": "translated", "value": "중계 연결됨. 화면을 기다리는 중"}}, "es": {"stringUnit": {"state": "translated", "value": "Enlace conectado. Esperando vídeo"}}}},
     "正在等待首帧": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在等待首帧"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在等待首幀"}}, "en": {"stringUnit": {"state": "translated", "value": "Waiting for first frame"}}, "ja": {"stringUnit": {"state": "translated", "value": "最初のフレームを待機中"}}, "ko": {"stringUnit": {"state": "translated", "value": "첫 프레임 대기 중"}}, "es": {"stringUnit": {"state": "translated", "value": "Esperando la primera imagen"}}}},
     "正在连接屏幕": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "正在连接屏幕"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在連接螢幕"}}, "en": {"stringUnit": {"state": "translated", "value": "Connecting to screen"}}, "ja": {"stringUnit": {"state": "translated", "value": "画面に接続中"}}, "ko": {"stringUnit": {"state": "translated", "value": "화면 연결 중"}}, "es": {"stringUnit": {"state": "translated", "value": "Conectando a la pantalla"}}}},
     "未连通": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "未连通"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "未連通"}}, "en": {"stringUnit": {"state": "translated", "value": "Failed"}}, "ja": {"stringUnit": {"state": "translated", "value": "接続失敗"}}, "ko": {"stringUnit": {"state": "translated", "value": "실패"}}, "es": {"stringUnit": {"state": "translated", "value": "Falló"}}}},
@@ -26,7 +39,7 @@
     "5 分钟后": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "5 分钟后"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "5 分鐘後"}}, "en": {"stringUnit": {"state": "translated", "value": "After 5 minutes"}}, "ja": {"stringUnit": {"state": "translated", "value": "5 分後"}}, "ko": {"stringUnit": {"state": "translated", "value": "5분 후"}}, "es": {"stringUnit": {"state": "translated", "value": "Tras 5 minutos"}}}},
     "允许已配对手机传音": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "允许已配对手机传音"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "允許已配對手機傳音"}}, "en": {"stringUnit": {"state": "translated", "value": "Allow audio from paired phones"}}, "ja": {"stringUnit": {"state": "translated", "value": "ペアリング済みのスマホからの音声を許可"}}, "ko": {"stringUnit": {"state": "translated", "value": "페어링된 휴대폰의 음성 전송 허용"}}, "es": {"stringUnit": {"state": "translated", "value": "Permitir audio de móviles vinculados"}}}},
     "允许临时端口映射": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "允许临时端口映射"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "允許臨時連接埠對應"}}, "en": {"stringUnit": {"state": "translated", "value": "Allow temporary port mapping"}}, "ja": {"stringUnit": {"state": "translated", "value": "一時的なポートマッピングを許可"}}, "ko": {"stringUnit": {"state": "translated", "value": "임시 포트 매핑 허용"}}, "es": {"stringUnit": {"state": "translated", "value": "Permitir mapeo temporal de puertos"}}}},
-    "重试直连时可向路由器申请一个临时 UDP 端口，停止共享时释放。请在不信任的网络上关闭此选项。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "重试直连时可向路由器申请一个临时 UDP 端口，停止共享时释放。请在不信任的网络上关闭此选项。"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "重試直連時可向路由器申請一個臨時 UDP 連接埠，停止共享時釋放。請在不信任的網路上關閉此選項。"}}, "en": {"stringUnit": {"state": "translated", "value": "When retrying a direct connection, Sharkode can request a temporary UDP port. It releases the port when sharing stops. Turn this off on untrusted networks."}}, "ja": {"stringUnit": {"state": "translated", "value": "再接続時にルーターの UDP ポートを一時的に 1 つ使用し、共有終了時に解放します。信頼できないネットワークではオフにしてください。"}}, "ko": {"stringUnit": {"state": "translated", "value": "직접 연결을 재시도할 때 라우터에 임시 UDP 포트 하나를 요청하고 공유 종료 시 해제합니다. 신뢰할 수 없는 네트워크에서는 끄세요."}}, "es": {"stringUnit": {"state": "translated", "value": "Al reintentar la conexión directa se puede solicitar al router un puerto UDP temporal. Se libera al dejar de compartir. Desactiva esta opción en redes no fiables."}}}},
+    "尝试直连时可向路由器申请一个临时 UDP 端口，停止共享时释放。请在不信任的网络上关闭此选项。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "尝试直连时可向路由器申请一个临时 UDP 端口，停止共享时释放。请在不信任的网络上关闭此选项。"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "嘗試直連時可向路由器申請一個臨時 UDP 連接埠，停止共享時釋放。請在不信任的網路上關閉此選項。"}}, "en": {"stringUnit": {"state": "translated", "value": "When attempting a direct connection, Sharkode can request a temporary UDP port. It releases the port when sharing stops. Turn this off on untrusted networks."}}, "ja": {"stringUnit": {"state": "translated", "value": "直接接続時にルーターの UDP ポートを一時的に 1 つ使用し、共有終了時に解放します。信頼できないネットワークではオフにしてください。"}}, "ko": {"stringUnit": {"state": "translated", "value": "직접 연결을 시도할 때 라우터에 임시 UDP 포트 하나를 요청하고 공유 종료 시 해제합니다. 신뢰할 수 없는 네트워크에서는 끄세요."}}, "es": {"stringUnit": {"state": "translated", "value": "Al intentar la conexión directa se puede solicitar al router un puerto UDP temporal. Se libera al dejar de compartir. Desactiva esta opción en redes no fiables."}}}},
     "通用": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "通用"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "通用"}}, "en": {"stringUnit": {"state": "translated", "value": "General"}}, "ja": {"stringUnit": {"state": "translated", "value": "一般"}}, "ko": {"stringUnit": {"state": "translated", "value": "일반"}}, "es": {"stringUnit": {"state": "translated", "value": "General"}}}},
     "连接与隐私": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "连接与隐私"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "連線與隱私"}}, "en": {"stringUnit": {"state": "translated", "value": "Connection & privacy"}}, "ja": {"stringUnit": {"state": "translated", "value": "接続とプライバシー"}}, "ko": {"stringUnit": {"state": "translated", "value": "연결 및 개인정보"}}, "es": {"stringUnit": {"state": "translated", "value": "Conexión y privacidad"}}}},
     "账号与更新": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "账号与更新"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "帳號與更新"}}, "en": {"stringUnit": {"state": "translated", "value": "Account & updates"}}, "ja": {"stringUnit": {"state": "translated", "value": "アカウントと更新"}}, "ko": {"stringUnit": {"state": "translated", "value": "계정 및 업데이트"}}, "es": {"stringUnit": {"state": "translated", "value": "Cuenta y versiones"}}}},
@@ -57,8 +70,27 @@
     "调整键盘大小": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "调整键盘大小"}}, "en": {"stringUnit": {"state": "translated", "value": "Resize keyboard"}}, "ja": {"stringUnit": {"state": "translated", "value": "キーボードのサイズを変更"}}, "ko": {"stringUnit": {"state": "translated", "value": "키보드 크기 조절"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "調整鍵盤大小"}}, "es": {"stringUnit": {"state": "translated", "value": "Cambiar tamaño del teclado"}}}},
     "默认输入方式": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "默认输入方式"}}, "en": {"stringUnit": {"state": "translated", "value": "Default input"}}, "ja": {"stringUnit": {"state": "translated", "value": "既定の入力方法"}}, "ko": {"stringUnit": {"state": "translated", "value": "기본 입력 방식"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "預設輸入方式"}}, "es": {"stringUnit": {"state": "translated", "value": "Entrada predeterminada"}}}},
     "虚拟键盘与触摸板": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "虚拟键盘与触摸板"}}, "en": {"stringUnit": {"state": "translated", "value": "Keyboard and trackpad"}}, "ja": {"stringUnit": {"state": "translated", "value": "キーボードとトラックパッド"}}, "ko": {"stringUnit": {"state": "translated", "value": "키보드 및 트랙패드"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "虛擬鍵盤與觸控板"}}, "es": {"stringUnit": {"state": "translated", "value": "Teclado y panel táctil"}}}},
-    "单指滑动移动鼠标，轻点左键。双指轻点右键，上下滑动滚动页面。右下角长按麦克风说话，松开发送，上滑取消。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "单指滑动移动鼠标，轻点左键。双指轻点右键，上下滑动滚动页面。右下角长按麦克风说话，松开发送，上滑取消。"}}, "en": {"stringUnit": {"state": "translated", "value": "Slide to move, tap to click. Tap with two fingers to right-click or slide to scroll. Hold the mic to talk, release to send, swipe up to cancel."}}, "ja": {"stringUnit": {"state": "translated", "value": "指で移動、タップでクリック。2本指で右クリックやスクロール。マイクを長押しし、離して送信、上にスワイプしてキャンセル。"}}, "ko": {"stringUnit": {"state": "translated", "value": "한 손가락으로 이동하고 탭하여 클릭하세요. 두 손가락으로 우클릭하거나 스크롤하세요. 마이크를 길게 누르고 놓으면 전송, 위로 밀면 취소됩니다."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "單指滑動移動滑鼠，輕點左鍵。雙指輕點右鍵，上下滑動捲動頁面。長按麥克風說話，放開傳送，上滑取消。"}}, "es": {"stringUnit": {"state": "translated", "value": "Desliza para mover y toca para hacer clic. Usa dos dedos para el clic derecho o para desplazarte. Mantén el micrófono para hablar, suelta para enviar o desliza hacia arriba para cancelar."}}}},
-    "当前电脑暂不支持触摸板控制，可从右下角退出全屏。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "当前电脑暂不支持触摸板控制，可从右下角退出全屏。"}}, "en": {"stringUnit": {"state": "translated", "value": "Trackpad control is unavailable. Exit at the bottom right."}}, "ja": {"stringUnit": {"state": "translated", "value": "トラックパッド操作は利用できません。右下から終了できます。"}}, "ko": {"stringUnit": {"state": "translated", "value": "트랙패드 제어를 사용할 수 없습니다. 오른쪽 아래에서 종료하세요."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前無法使用觸控板控制，可從右下角退出全螢幕。"}}, "es": {"stringUnit": {"state": "translated", "value": "El panel táctil no está disponible. Sal desde la esquina inferior derecha."}}}},
+    "更多操作": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "更多操作"}}, "en": {"stringUnit": {"state": "translated", "value": "More actions"}}, "ja": {"stringUnit": {"state": "translated", "value": "その他の操作"}}, "ko": {"stringUnit": {"state": "translated", "value": "추가 작업"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "更多操作"}}, "es": {"stringUnit": {"state": "translated", "value": "Más acciones"}}}},
+    "收听电脑声音": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "收听电脑声音"}}, "en": {"stringUnit": {"state": "translated", "value": "Listen to computer audio"}}, "ja": {"stringUnit": {"state": "translated", "value": "コンピュータの音声を聞く"}}, "ko": {"stringUnit": {"state": "translated", "value": "컴퓨터 소리 듣기"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "收聽電腦聲音"}}, "es": {"stringUnit": {"state": "translated", "value": "Escuchar el audio del ordenador"}}}},
+    "关闭电脑声音": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关闭电脑声音"}}, "en": {"stringUnit": {"state": "translated", "value": "Stop computer audio"}}, "ja": {"stringUnit": {"state": "translated", "value": "コンピュータの音声をオフ"}}, "ko": {"stringUnit": {"state": "translated", "value": "컴퓨터 소리 끄기"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "關閉電腦聲音"}}, "es": {"stringUnit": {"state": "translated", "value": "Dejar de escuchar el ordenador"}}}},
+    "退出实时传音": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "退出实时传音"}}, "en": {"stringUnit": {"state": "translated", "value": "Exit live microphone"}}, "ja": {"stringUnit": {"state": "translated", "value": "リアルタイム音声転送を終了"}}, "ko": {"stringUnit": {"state": "translated", "value": "실시간 음성 전송 종료"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "退出即時傳音"}}, "es": {"stringUnit": {"state": "translated", "value": "Salir del micrófono en directo"}}}},
+    "文件传输": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "文件传输"}}, "en": {"stringUnit": {"state": "translated", "value": "File transfer"}}, "ja": {"stringUnit": {"state": "translated", "value": "ファイル転送"}}, "ko": {"stringUnit": {"state": "translated", "value": "파일 전송"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檔案傳輸"}}, "es": {"stringUnit": {"state": "translated", "value": "Transferir archivos"}}}},
+    "手机输入法": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "手机输入法"}}, "en": {"stringUnit": {"state": "translated", "value": "Phone keyboard"}}, "ja": {"stringUnit": {"state": "translated", "value": "スマホのキーボード"}}, "ko": {"stringUnit": {"state": "translated", "value": "휴대폰 키보드"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "手機輸入法"}}, "es": {"stringUnit": {"state": "translated", "value": "Teclado del móvil"}}}},
+    "电脑声音需要直连，请检查连接方式。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "电脑声音需要直连，请检查连接方式。"}}, "en": {"stringUnit": {"state": "translated", "value": "Computer audio requires a direct connection."}}, "ja": {"stringUnit": {"state": "translated", "value": "コンピュータの音声には直接接続が必要です。"}}, "ko": {"stringUnit": {"state": "translated", "value": "컴퓨터 소리를 들으려면 직접 연결이 필요합니다."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "電腦聲音需要直連，請檢查連線方式。"}}, "es": {"stringUnit": {"state": "translated", "value": "El audio del ordenador requiere una conexión directa."}}}},
+    "请更新电脑端以收听电脑声音。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "请更新电脑端以收听电脑声音。"}}, "en": {"stringUnit": {"state": "translated", "value": "Update the desktop app to listen to computer audio."}}, "ja": {"stringUnit": {"state": "translated", "value": "音声を聞くにはデスクトップアプリを更新してください。"}}, "ko": {"stringUnit": {"state": "translated", "value": "소리를 들으려면 데스크톱 앱을 업데이트하세요."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請更新電腦端以收聽電腦聲音。"}}, "es": {"stringUnit": {"state": "translated", "value": "Actualiza la aplicación de escritorio para escuchar el audio."}}}},
+    "直连已断开，电脑声音已关闭。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "直连已断开，电脑声音已关闭。"}}, "en": {"stringUnit": {"state": "translated", "value": "Direct connection lost. Computer audio stopped."}}, "ja": {"stringUnit": {"state": "translated", "value": "直接接続が切れたため音声を停止しました。"}}, "ko": {"stringUnit": {"state": "translated", "value": "직접 연결이 끊겨 소리가 중지되었습니다."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "直連已中斷，電腦聲音已關閉。"}}, "es": {"stringUnit": {"state": "translated", "value": "Se perdió la conexión directa y se detuvo el audio."}}}},
+    "电脑声音采集失败，请检查电脑的音频输出和录屏权限。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "电脑声音采集失败，请检查电脑的音频输出和录屏权限。"}}, "en": {"stringUnit": {"state": "translated", "value": "Check your computer’s sound output and screen recording permission."}}, "ja": {"stringUnit": {"state": "translated", "value": "音声出力と画面収録の権限を確認してください。"}}, "ko": {"stringUnit": {"state": "translated", "value": "컴퓨터의 소리 출력과 화면 녹화 권한을 확인하세요."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請檢查電腦的音訊輸出和螢幕錄製權限。"}}, "es": {"stringUnit": {"state": "translated", "value": "Comprueba la salida de audio y el permiso de grabación de pantalla."}}}},
+    "电脑声音连接超时，请重试。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "电脑声音连接超时，请重试。"}}, "en": {"stringUnit": {"state": "translated", "value": "Computer audio timed out. Try again."}}, "ja": {"stringUnit": {"state": "translated", "value": "音声接続がタイムアウトしました。再試行してください。"}}, "ko": {"stringUnit": {"state": "translated", "value": "소리 연결 시간이 초과되었습니다. 다시 시도하세요."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "電腦聲音連線逾時，請重試。"}}, "es": {"stringUnit": {"state": "translated", "value": "La conexión de audio ha caducado. Vuelve a intentarlo."}}}},
+    "电脑声音播放中断，请重试。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "电脑声音播放中断，请重试。"}}, "en": {"stringUnit": {"state": "translated", "value": "Computer audio interrupted. Try again."}}, "ja": {"stringUnit": {"state": "translated", "value": "音声が中断されました。再試行してください。"}}, "ko": {"stringUnit": {"state": "translated", "value": "소리 재생이 중단되었습니다. 다시 시도하세요."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "電腦聲音播放中斷，請重試。"}}, "es": {"stringUnit": {"state": "translated", "value": "El audio se ha interrumpido. Vuelve a intentarlo."}}}},
+    "设置提醒": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "设置提醒"}}, "en": {"stringUnit": {"state": "translated", "value": "Set up notifications"}}, "ja": {"stringUnit": {"state": "translated", "value": "通知を設定"}}, "ko": {"stringUnit": {"state": "translated", "value": "알림 설정"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "設定提醒"}}, "es": {"stringUnit": {"state": "translated", "value": "Configurar avisos"}}}},
+    "点铃铛，就能选择在任务完成、需要审批或补充信息时收到提醒。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "点铃铛，就能选择在任务完成、需要审批或补充信息时收到提醒。"}}, "en": {"stringUnit": {"state": "translated", "value": "Tap the bell to choose when to get notified. You can get alerts when a task finishes or needs approval or more information."}}, "ja": {"stringUnit": {"state": "translated", "value": "ベルをタップすると、タスクが完了したときや、承認・追加情報が必要なときの通知を選べます。"}}, "ko": {"stringUnit": {"state": "translated", "value": "벨을 눌러 작업이 끝났을 때나 승인 또는 추가 정보가 필요할 때 알림을 받도록 설정할 수 있어요."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "點鈴鐺，就能選擇在任務完成、需要審批或補充資訊時收到提醒。"}}, "es": {"stringUnit": {"state": "translated", "value": "Toca la campana para elegir si quieres recibir avisos cuando una tarea termine o necesite aprobación o más información."}}}},
+    "任务提醒": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "任务提醒"}}, "en": {"stringUnit": {"state": "translated", "value": "Task notifications"}}, "ja": {"stringUnit": {"state": "translated", "value": "タスク通知"}}, "ko": {"stringUnit": {"state": "translated", "value": "작업 알림"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "任務提醒"}}, "es": {"stringUnit": {"state": "translated", "value": "Avisos de tareas"}}}},
+    "需要我时提醒": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "需要我时提醒"}}, "en": {"stringUnit": {"state": "translated", "value": "Notify me when needed"}}, "ja": {"stringUnit": {"state": "translated", "value": "必要なときに通知"}}, "ko": {"stringUnit": {"state": "translated", "value": "필요할 때 알림"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "需要我時提醒"}}, "es": {"stringUnit": {"state": "translated", "value": "Avisarme cuando haga falta"}}}},
+    "移动工具栏": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "移动工具栏"}}, "en": {"stringUnit": {"state": "translated", "value": "Move toolbar"}}, "ja": {"stringUnit": {"state": "translated", "value": "ツールバーを移動"}}, "ko": {"stringUnit": {"state": "translated", "value": "도구 막대 이동"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "移動工具列"}}, "es": {"stringUnit": {"state": "translated", "value": "Mover barra de herramientas"}}}},
+    "发送": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "发送"}}, "en": {"stringUnit": {"state": "translated", "value": "Send"}}, "ja": {"stringUnit": {"state": "translated", "value": "送信"}}, "ko": {"stringUnit": {"state": "translated", "value": "보내기"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "傳送"}}, "es": {"stringUnit": {"state": "translated", "value": "Enviar"}}}},
+    "不发送": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "不发送"}}, "en": {"stringUnit": {"state": "translated", "value": "Discard"}}, "ja": {"stringUnit": {"state": "translated", "value": "送信しない"}}, "ko": {"stringUnit": {"state": "translated", "value": "보내지 않기"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "不傳送"}}, "es": {"stringUnit": {"state": "translated", "value": "Descartar"}}}},
+    "单指滑动移动鼠标，轻点左键。双指轻点右键，上下滑动滚动页面。拖动点阵移动工具栏。按住麦克风说话，松开后确认文字，再点发送或不发送。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "单指滑动移动鼠标，轻点左键。双指轻点右键，上下滑动滚动页面。拖动点阵移动工具栏。按住麦克风说话，松开后确认文字，再点发送或不发送。"}}, "en": {"stringUnit": {"state": "translated", "value": "Slide to move the pointer and tap to click. Use two fingers to right-click or scroll. Drag the dots to move the toolbar. Hold the mic to talk, then release to review the text and choose Send or Discard."}}, "ja": {"stringUnit": {"state": "translated", "value": "指で移動、タップでクリック。2本指で右クリックやスクロール。点をドラッグしてツールバーを移動します。マイクを長押しして話し、離して文字を確認し、送信するかどうかを選びます。"}}, "ko": {"stringUnit": {"state": "translated", "value": "한 손가락으로 이동하고 탭하여 클릭하세요. 두 손가락으로 우클릭하거나 스크롤하세요. 점을 드래그해 도구 막대를 옮기세요. 마이크를 길게 눌러 말한 뒤 손을 떼고 내용을 확인한 다음 보낼지 선택하세요."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "單指滑動移動滑鼠，輕點左鍵。雙指輕點右鍵，上下滑動捲動頁面。拖曳點陣移動工具列。按住麥克風說話，放開後確認文字，再點傳送或不傳送。"}}, "es": {"stringUnit": {"state": "translated", "value": "Desliza para mover y toca para hacer clic. Usa dos dedos para el clic derecho o para desplazarte. Arrastra los puntos para mover la barra. Mantén el micrófono para hablar y suelta para revisar el texto y elegir Enviar o Descartar."}}}},
+    "当前电脑暂不支持触摸板控制，可从悬浮工具栏退出全屏。": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "当前电脑暂不支持触摸板控制，可从悬浮工具栏退出全屏。"}}, "en": {"stringUnit": {"state": "translated", "value": "Trackpad control is unavailable. Exit full screen from the floating toolbar."}}, "ja": {"stringUnit": {"state": "translated", "value": "トラックパッド操作は利用できません。フローティングツールバーから全画面を終了できます。"}}, "ko": {"stringUnit": {"state": "translated", "value": "트랙패드 제어를 사용할 수 없습니다. 플로팅 도구 막대에서 전체 화면을 종료하세요."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前無法使用觸控板控制，可從浮動工具列退出全螢幕。"}}, "es": {"stringUnit": {"state": "translated", "value": "El panel táctil no está disponible. Sal de la pantalla completa desde la barra flotante."}}}},
 
   "开机自动启动": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "开机自动启动"}}, "en": {"stringUnit": {"state": "translated", "value": "Start at sign-in"}}, "ja": {"stringUnit": {"state": "translated", "value": "ログイン時に起動"}}, "ko": {"stringUnit": {"state": "translated", "value": "로그인 시 시작"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "開機自動啟動"}}, "es": {"stringUnit": {"state": "translated", "value": "Iniciar al iniciar sesión"}}}},
   "当前版本": {
@@ -4691,47 +4723,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ajustar la altura de la vista previa"
-          }
-        }
-      }
-    },
-    "回到底部": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回到底部"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jump to bottom"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一番下へ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "맨 아래로"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回到底部"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ir al final"
           }
         }
       }
@@ -11255,47 +11246,6 @@
         }
       }
     },
-    "请先选择对话所在的窗口。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先选择对话所在的窗口。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select the conversation window first."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "先に会話のウインドウを選んでください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "먼저 대화 창을 선택하세요."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "請先選擇對話所在的窗口。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige primero la ventana de conversación."
-          }
-        }
-      }
-    },
     "共享已结束。": {
       "extractionState": "manual",
       "localizations": {
@@ -11989,47 +11939,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se puede capturar esta ventana por separado. Elige la pantalla completa."
-          }
-        }
-      }
-    },
-    "此区域未提供滚动条，请在对话正文中上下滑动。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此区域未提供滚动条，请在对话正文中上下滑动。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This area cannot scroll. Swipe in the conversation body."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この領域はスクロールできません。会話本文でスワイプしてください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 영역은 스크롤할 수 없습니다. 대화 본문에서 스와이프하세요."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此區域未提供滾動條，請在對話正文中上下滑動。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta zona no se desplaza. Desliza dentro de la conversación."
           }
         }
       }
@@ -15310,47 +15219,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "La conexión directa no está disponible."
-          }
-        }
-      }
-    },
-    "窗口位置已变化，请在新画面上重试。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "窗口位置已变化，请在新画面上重试。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The window moved. Try again in the updated preview."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ウインドウが移動しました。新しい映像で再試行してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "창 위치가 바뀌었습니다. 새 화면에서 다시 시도하세요."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "視窗位置已變更，請在新畫面上重試。"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La ventana se ha movido. Inténtalo en la vista actualizada."
           }
         }
       }

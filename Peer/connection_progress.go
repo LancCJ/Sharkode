@@ -24,7 +24,7 @@ func (r *routeNet) pathKind(a, b w.ICECandidateStats) string {
 		if overlayAddress(remote) {
 			return "mesh"
 		}
-		if node, ok := currentTailnet().(*tailnetNode); ok && node != nil && node.allowsDestination(remote) {
+		if node, ok := currentTailnet().(*tailnetNode); ok && node != nil && r.embedded[local.Unmap()] && node.allowsDestination(remote) {
 			return "mesh"
 		}
 	}

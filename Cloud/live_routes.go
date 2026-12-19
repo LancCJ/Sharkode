@@ -16,6 +16,7 @@ type viewerSample struct {
 	bytes, number, still, pull int64
 }
 type liveRoutes struct {
+	failed, blocked []routeIssue
 	sync.Mutex
 	clients map[string]relayClient
 	viewers map[string]viewerSample
@@ -69,9 +70,10 @@ func (m *liveRoutes) observeReply(user, device, route string, n int64, kind stri
 }
 
 type relayRow struct {
-	Encoder string `json:"encoder,omitempty"`
-	Still   int64  `json:"stillBytes,omitempty"`
-	Pull    int64  `json:"pullBytes,omitempty"`
+	Today   *relayTotals `json:"today,omitempty"`
+	Encoder string       `json:"encoder,omitempty"`
+	Still   int64        `json:"stillBytes,omitempty"`
+	Pull    int64        `json:"pullBytes,omitempty"`
 
 	user       string
 	Account    string `json:"account,omitempty"`
@@ -171,6 +173,10 @@ func (m *liveRoutes) withProbes(probes map[string]probeSummary, details bool) ma
 		}
 	}
 	result := map[string]any{"direct": len(by["direct"]), "relay": len(by["relay"])}
+	if details {
+		result["failures"], result["failure"] = issueRows(&m.failed, now)
+		result["errors"], result["error"] = issueRows(&m.blocked, now)
+	}
 	total := func(row relayRow) int64 { return row.Bytes + row.Still + row.Pull }
 	sort.Slice(rows, func(i, j int) bool {
 		if total(rows[i]) == total(rows[j]) {
@@ -178,7 +184,8 @@ func (m *liveRoutes) withProbes(probes map[string]probeSummary, details bool) ma
 		}
 		return total(rows[i]) > total(rows[j])
 	})
-	if len(rows) > 50 {
+	// The owner can search every active computer, including low-traffic relays.
+	if !details && len(rows) > 50 {
 		rows = rows[:50]
 	}
 	result["relays"] = rows

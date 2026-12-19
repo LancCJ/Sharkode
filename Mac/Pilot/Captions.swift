@@ -129,6 +129,24 @@ private struct CaptionBubble: View {
   private(set) var ink: Ink
   private(set) var size: Int
   private(set) var top: Bool
+  let sketch = ScreenSketch()
+  var display: String? {
+    didSet {
+      panel.sharingType = display == nil ? .none : .readOnly
+      if enabled { render() }
+      if let screen { sketch.place(on: screen, shared: display != nil) }
+    }
+  }
+  var screen: NSScreen? {
+    guard let display else { return NSScreen.main ?? NSScreen.screens.first }
+    #if SHARKODE_LID
+    let primary = LidDesktop.mainScreen()
+    #else
+    let primary = CGMainDisplayID()
+    #endif
+    let id = display.hasPrefix("$display-") ? UInt32(display.dropFirst(9)) : primary
+    return NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }
+  }
   private var heard = ""
   private var reply = ""
   private let store: UserDefaults?
@@ -196,7 +214,7 @@ private struct CaptionBubble: View {
     return reply
   }
   private func render() {
-    guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+    guard let screen else { panel.orderOut(nil); return }
     let area = screen.visibleFrame
     let width = min(area.width - 40, max(600, area.width * 0.65))
     let view = NSHostingView(

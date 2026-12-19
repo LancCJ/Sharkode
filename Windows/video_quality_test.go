@@ -61,3 +61,22 @@ func TestRecoveryArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestWeakDirectProfile(t *testing.T) {
+	for _, q := range []string{"", "auto", "hd", "original", "smooth", "relay-low", "responsive"} {
+		m := mediaRequest{CompactVideo: true, Quality: q}
+		normal := m.videoContext(context.Background())
+		w, b := videoProfile(normal)
+		for _, weak := range []bool{false, true, false} {
+			profile := m.captureContext(context.Background(), weak)
+			edge, rate := videoProfile(profile)
+			if weak && (q == "" || q == "auto") {
+				if edge != 960 || rate != "950k" || profile.Value(pacedVideoKey{}) != nil {
+					t.Fatal(q, edge, rate)
+				}
+			} else if edge != w || rate != b {
+				t.Fatal(q, edge, rate)
+			}
+		}
+	}
+}

@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import android.util.Base64;
 
 public class Main extends Activity {
+    final DesktopSpeaker speaker=new DesktopSpeaker(this);
     final Fullscreen fullscreen=new Fullscreen(this);
     boolean pointerPad,restoreFullscreen;
     boolean alertsAvailable;
@@ -30,7 +31,7 @@ public class Main extends Activity {
     final StreamMeter meter=new StreamMeter();
     final DirectPreview direct=new DirectPreview(meter);
     final AvcViewer avc=new AvcViewer(meter);
-    final WindowWave wave=new WindowWave(this); RemoteStage stage; TextView selectedWindow,selectedComputer; boolean scrollToBottom; LinearLayout root, lower; RemoteViewport display; ImageView still;SurfaceView screenLayer;
+    final WindowWave wave=new WindowWave(this); RemoteStage stage; TextView selectedWindow,selectedComputer; LinearLayout root, lower; RemoteViewport display; ImageView still;SurfaceView screenLayer;
     volatile Surface surface; OceanPane ocean;TextView message;
     String lastWindowName="";String target="desktop",computer="连接电脑",email=""; volatile String instance="",frame=""; volatile int generation,w=640,h=480;
     boolean commandCapable,fluidScroll,inputEnabled,paired, keyboard, windowsHost, windowsKeys; volatile boolean paused=true; JSONArray windows=new JSONArray();
@@ -94,14 +95,31 @@ public class Main extends Activity {
         }
         if(!route.settle())return;
         if(retainedEpoch!=generation||!direct.canHandover(host)){start();return;}
-        long changed=networkChangedAt;
+        long changed=networkChangedAt, revision=routeRevision;
         int epoch=generation;
         HostClient destination=host;
         video.execute(()->{
-            if(epoch==generation&&!paused&&host==destination)direct.pathChanged(this,destination,changed);
+            if(revision==routeRevision&&epoch==generation&&!paused&&host==destination)direct.pathChanged(this,destination,changed);
         });
     };
     private final android.net.ConnectivityManager.NetworkCallback routeChange=new android.net.ConnectivityManager.NetworkCallback(){
+        @Override public void onLinkPropertiesChanged(android.net.Network n,android.net.LinkProperties properties){
+            java.util.TreeSet<String> keys=new java.util.TreeSet<>();
+            for(android.net.LinkAddress link:properties.getLinkAddresses()){
+                java.net.InetAddress ip=link.getAddress();
+                if(ip.isLoopbackAddress()||ip.isLinkLocalAddress()||ip.isAnyLocalAddress())continue;
+                byte[] raw=ip.getAddress();
+                // Ignore rotating IPv6 privacy identifiers on the same /64.
+                keys.add(java.util.Arrays.toString(raw.length==16?java.util.Arrays.copyOf(raw,8):raw));
+            }
+            if(!keys.isEmpty()&&route.addresses(n,properties.getInterfaceName()+keys.toString())){
+                if(!paused&&watching()&&!direct.canHandover(host)&&!video.isShutdown()){
+                    route.settle();
+                    int epoch=generation;
+                    video.execute(()->{if(epoch==generation)direct.refreshDiscovery();});
+                }else routeChanged();
+            }
+        }
         @Override public void onLost(android.net.Network n){if(route.lost(n))routeChanged();}
         @Override public void onAvailable(android.net.Network n){if(route.available(n))routeChanged();}
     };
@@ -110,7 +128,7 @@ public class Main extends Activity {
         if(isDestroyed()||video.isShutdown())return;
         main.removeCallbacks(resumeRoute);
         retainedEpoch=-1;
-        if(paused){video.execute(direct::close);return;}
+        if(paused){route.settle();video.execute(direct::close);return;}
         if(watching()&&direct.canHandover(host)){
             retainedEpoch=generation;
             networkChangedAt=SystemClock.elapsedRealtime();
@@ -138,11 +156,46 @@ public class Main extends Activity {
     volatile OpeningTrace opening;
     private boolean resuming;
     private Runnable startOnSurface;
+    volatile RelayIdle relayIdle=new RelayIdle(SystemClock.elapsedRealtime());
+    private Runnable wakeRelay;
+    private AlertDialog idlePrompt;
+    @Override public void onUserInteraction(){
+        super.onUserInteraction();
+        if(paused||!watching())return;
+        if(relayIdle.touch(SystemClock.elapsedRealtime())){
+            HostClient destination=host;
+            String device=destination.deviceId();
+            CompletableFuture.runAsync(()->{
+                if(!device.equals(destination.deviceId()))return;
+                try{destination.post("routes/"+device+"/"+UUID.randomUUID()+"/interaction",new JSONObject());}
+                catch(Exception ignored){}
+            });
+        }
+        if(wakeRelay!=null){main.removeCallbacks(wakeRelay);wakeRelay.run();}
+    }
+    private void idleWait(int epoch,Runnable fetch,int delay){
+        if(epoch!=generation||paused)return;
+        if(!relayIdle.slow(SystemClock.elapsedRealtime())){fetch.run();return;}
+        if(delay<0){
+            releaseCommand();controls.clear();frame="";inputEnabled=false;
+            idlePrompt=new AlertDialog.Builder(this).setTitle("中转画面已暂停")
+                .setMessage("已连续 15 分钟没有操作。任务提醒设置保持不变。")
+                .setPositiveButton("恢复画面",(dialog,which)->{if(epoch==generation&&!paused)start();})
+                .setNegativeButton("返回主页",(dialog,which)->{if(epoch==generation)chooseWindow("");})
+                .setCancelable(false).show();
+            return;
+        }
+        wakeRelay=()->{wakeRelay=null;if(epoch==generation&&!paused)fetch.run();};
+        main.postDelayed(wakeRelay,delay);
+    }
     private void invalidatePreview(){
+        if(idlePrompt!=null){idlePrompt.dismiss();idlePrompt=null;}
+        if(wakeRelay!=null){main.removeCallbacks(wakeRelay);wakeRelay=null;}
+        relayIdle=new RelayIdle(SystemClock.elapsedRealtime());
         startOnSurface=null;
         OpeningTrace trace=opening;opening=null;meter.presentation=null;
         if(trace!=null){trace.card.dismiss();trace.finish();}
-        sky.stop();generation++;
+        sky.pause();generation++;
         currentPreview.cancel();
         controls.clear();pendingTextEpoch=-1;
     }
@@ -187,7 +240,7 @@ public class Main extends Activity {
     private void dismissConnectionSheet(){
         if(connectionSheet!=null){connectionSheet.dismiss();connectionSheet=null;}
     }
-    void layout(){sky.reset();fullscreen.exit();dismissConnectionSheet();releaseCommand();invalidatePreview();
+    void layout(){speaker.stop();sky.reset();fullscreen.exit();dismissConnectionSheet();releaseCommand();invalidatePreview();
         Window window=getWindow();
         if(Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false);
         window.setNavigationBarDividerColor(Color.TRANSPARENT);window.setStatusBarColor(Color.TRANSPARENT);window.setNavigationBarColor(Color.TRANSPARENT);
@@ -275,6 +328,29 @@ public class Main extends Activity {
         LinearLayout profile=sheet.group();
         settingsIcon(sheet.action(profile,"Pro 会员",0xff161616,()->MembershipCard.open(this)),"card");
         FriendPage.install(this,sheet,profile);
+        LinearLayout categories=sheet.group();
+        settingsIcon(sheet.action(categories,"用户偏好",0xff171719,this::userPreferences),"gear");
+        settingsIcon(sheet.action(categories,"连接与画质",0xff171719,this::connectionPreferences),"network");
+        settingsIcon(sheet.action(categories,"通知与语音",0xff171719,this::noticePreferences),"voice_wave");
+        LinearLayout legal=sheet.group();
+        settingsIcon(sheet.action(legal,"隐私政策",0xff171719,()->visit("privacy")),"privacy");
+        settingsIcon(sheet.action(legal,"支持与联系",0xff171719,()->visit("support")),"support");
+        String versionName="";
+        try{versionName=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+        LinearLayout about=sheet.group();TextView version=text("当前版本     "+versionName,16);version.setPadding(dp(16),dp(14),dp(16),dp(14));version.setGravity(Gravity.START);about.addView(version);
+        sheet.action(about,"检查更新",0xff1476d9,releases::manualCheck);
+        sheet.action(about,"提交反馈",0xff1476d9,feedback::open);
+        LinearLayout accounts=sheet.group();TextView account=text(email,16);account.setPadding(dp(16),0,dp(16),0);account.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);accounts.addView(account,-1,dp(48));settingsIcon(account,"new_account");
+        sheet.action(accounts,"退出登录",0xffb63c34,()->StationSheet.confirm(this,"退出当前账号？",null,"退出登录",true,()->{
+            sheet.dismiss();stopService(new Intent(this,TaskAlerts.class));getSystemService(NotificationManager.class).cancelAll();
+            getSharedPreferences("sharkode",0).edit().clear().commit();recreate();
+        },null));
+        TextView filing=text("Community",11);filing.setTextColor(0xff777772);filing.setPadding(0,dp(18),0,dp(12));sheet.body.addView(filing);
+        sheet.show();
+    }
+    private void connectionPreferences(){
+        StationSheet sheet=new StationSheet(this,"连接与画质");
+        sheet.navigationPage("连接与画质");
         LinearLayout content=sheet.group();
         TextView connection=sheet.action(content,"连接方式    "+ConnectionPreference.selected(this).title,0xff171719,()->{});
         settingsIcon(connection,"network");
@@ -321,11 +397,21 @@ public class Main extends Activity {
             hint.setPadding(dp(16),dp(12),dp(16),dp(16));picker.body.addView(hint);
             picker.show();
         });
+        sheet.show();
+    }
+    private void userPreferences(){
+        StationSheet sheet=new StationSheet(this,"用户偏好");
+        sheet.navigationPage("用户偏好");
+        LinearLayout content=sheet.group();
+        Switch landscape=sheet.toggle(content,"全屏自动横屏",getPreferences(0).getBoolean("fullscreenLandscape",true));
+        settingsIcon(landscape,"monitor");
+        landscape.setOnCheckedChangeListener((v,on)->getPreferences(0).edit().putBoolean("fullscreenLandscape",on).apply());
         Switch sharks=sheet.toggle(content,"鲨鱼动画",getPreferences(0).getBoolean("swimming",true));
         sharks.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean("swimming",on).apply();if(ocean!=null){ocean.setVisibility(on?View.VISIBLE:View.INVISIBLE);if(on)ocean.onResume();else ocean.onPause();}});
         TextView sensitivity=sheet.action(content,"触摸板灵敏度",0xff171719,()->{});
         sensitivity.setOnClickListener(v->showSensitivity(sensitivity));sensitivity.setText("触摸板灵敏度    "+getPreferences(0).getInt("pointerGain",55)+"%");
         settingsIcon(sensitivity,"hand");settingsIcon(sharks,"brand_fin");
+        content=sheet.group();
         Switch glow=sheet.toggle(content,"录音光晕",getPreferences(0).getBoolean("voiceLight",true));glow.setOnCheckedChangeListener((v,on)->getPreferences(0).edit().putBoolean("voiceLight",on).apply());
         Switch ripple=sheet.toggle(content,"全屏光波",getPreferences(0).getBoolean("windowWave",true));
         settingsIcon(glow,"voice_wave");settingsIcon(ripple,"water_lines");
@@ -334,6 +420,12 @@ public class Main extends Activity {
         send.setOnCheckedChangeListener((v,on)->getPreferences(0).edit().putBoolean("sendMotion",on).apply());
         Switch touch=sheet.toggle(content,"触感反馈",getPreferences(0).getBoolean("stationHaptics",true));settingsIcon(touch,"hand");
         touch.setOnCheckedChangeListener((v,on)->getPreferences(0).edit().putBoolean("stationHaptics",on).apply());
+        sheet.show();
+    }
+    private void noticePreferences(){
+        StationSheet sheet=new StationSheet(this,"通知与语音");
+        sheet.navigationPage("通知与语音");
+        LinearLayout content=sheet.group();
         Switch voiceToggle=sheet.toggle(content,"AI 语音转文字",getPreferences(0).getBoolean("voiceConsent",false));
         settingsIcon(voiceToggle,"voice_wave");
         voiceToggle.setOnCheckedChangeListener((v,on)->{
@@ -342,20 +434,6 @@ public class Main extends Activity {
                 ()->getPreferences(0).edit().putBoolean("voiceConsent",true).apply(),()->voiceToggle.setChecked(false));
         });
         sheet.action(sheet.group(),"锁屏与任务提醒",0xff171719,()->AlertCheck.show(this));
-        LinearLayout legal=sheet.group();
-        settingsIcon(sheet.action(legal,"隐私政策",0xff171719,()->visit("privacy")),"privacy");
-        settingsIcon(sheet.action(legal,"支持与联系",0xff171719,()->visit("support")),"support");
-        String versionName="";
-        try{versionName=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
-        LinearLayout about=sheet.group();TextView version=text("当前版本     "+versionName,16);version.setPadding(dp(16),dp(14),dp(16),dp(14));version.setGravity(Gravity.START);about.addView(version);
-        sheet.action(about,"检查更新",0xff1476d9,releases::manualCheck);
-        sheet.action(about,"提交反馈",0xff1476d9,feedback::open);
-        LinearLayout accounts=sheet.group();TextView account=text(email,16);account.setPadding(dp(16),0,dp(16),0);account.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);accounts.addView(account,-1,dp(48));settingsIcon(account,"new_account");
-        sheet.action(accounts,"退出登录",0xffb63c34,()->StationSheet.confirm(this,"退出当前账号？",null,"退出登录",true,()->{
-            sheet.dismiss();stopService(new Intent(this,TaskAlerts.class));getSystemService(NotificationManager.class).cancelAll();
-            getSharedPreferences("sharkode",0).edit().clear().commit();recreate();
-        },null));
-        TextView filing=text("Community",11);filing.setTextColor(0xff777772);filing.setPadding(0,dp(18),0,dp(12));sheet.body.addView(filing);
         sheet.show();
     }
     private void visit(String page){startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://gateway.example.invalid/"+page+"/")));}
@@ -572,12 +650,12 @@ public class Main extends Activity {
         sheet.show(target,id->chooseWindow(id,sheet.capabilities));
     }
     private void chooseWindow(String id){chooseWindow(id,null);}
-    private void chooseWindow(String id,DirectPreview.Capabilities capabilities){fullscreen.exit();if(target.equals(id)&&(!frame.isEmpty()||id.isEmpty()))return;wave.change(getPreferences(0).getBoolean("windowWave",true),()->{boolean rebuild=target.isEmpty()||id.isEmpty();
+    private void chooseWindow(String id,DirectPreview.Capabilities capabilities){speaker.stop();fullscreen.exit();if(target.equals(id)&&(!frame.isEmpty()||id.isEmpty()))return;wave.change(getPreferences(0).getBoolean("windowWave",true),()->{boolean rebuild=target.isEmpty()||id.isEmpty();
         sky.reset();voiceDock.cancelRecording();releaseCommand();stage.resetTarget();target=id;selectedCapabilities=id.isEmpty()?null:capabilities;keyboard=false;stage.requestLayout();
         if(rebuild){
-            privacyScreen.stop();controls.clear();inputEnabled=false;scrollToBottom=false;frame="";
+            privacyScreen.stop();controls.clear();inputEnabled=false;frame="";
             video.execute(()->{avc.close();direct.close();});save();layout();return;
-        }scrollToBottom=false;selectedWindow.setText(targetName());windowIcon();still.setImageDrawable(null);still.setVisibility(View.VISIBLE);note("正在连接窗口");save();dock();start();});}
+        }selectedWindow.setText(targetName());windowIcon();still.setImageDrawable(null);still.setVisibility(View.VISIBLE);note("正在连接窗口");save();dock();start();});}
     final PointerQueue controls=new PointerQueue();
     volatile boolean sendingControl;
     private volatile int controlBarrier;
@@ -714,7 +792,10 @@ public class Main extends Activity {
             }catch(HostClient.UpgradeRequired required){
                 if(epoch==generation)upgradeRequired(epoch);
                 return;
-            }catch(Exception unavailable){ /* Older hosts can still provide a snapshot. */ }
+            }catch(Exception unavailable){
+                // A transient status failure does not prove the host lacks ICE.
+                startVideo=!destination.deviceId().isEmpty();
+            }
             if(epoch!=generation||destination!=host||paused||preview.cancelled())return;
             // onResume may precede surfaceCreated. A warm connection can
             // return the only IDR on a quiet desktop within that interval.
@@ -778,7 +859,8 @@ public class Main extends Activity {
     void fetch(int epoch,String win,double cursor,boolean motion,PreviewRequest preview){
         if(epoch!=generation||paused)return;
         if(retryEpoch!=epoch){retryEpoch=epoch;retryCount=0;}
-        double next=cursor;boolean use=motion;int delay=65;
+        double next=cursor;boolean use=motion;int delay=65,idleDelay=0;
+        RelayIdle idle=relayIdle;
         try{
             JSONObject req=motion?obj("videoWindow",obj("_0",win.equals("desktop")?"$main-display":win,"_1",cursor)):DirectPreview.snapshot(win);
             if(motion){
@@ -787,9 +869,15 @@ public class Main extends Activity {
                 req.put("relayQuality","responsive".equals(quality)?"smooth":quality);
             }
             if(!motion&&opening!=null)opening.card.relay(2);
+            if(!motion)idle.hint(req);
             JSONObject s=motion?direct.fetch(this,host,req,preview):host.handle("remote",req,preview);if(epoch!=generation)return;
             if(s.has("hostPlatform"))preview.hostMode.observe(s.optString("hostPlatform"),s.optBoolean("supportsPeer",preview.hostMode.canConnect()));
             JSONObject f=s.optJSONObject("frame");
+            if(motion&&direct.lastDirect())idle.direct();
+            else if((!motion||direct.lastRelay())&&f!=null){
+                idle.restore(f);
+                idleDelay=idle.receive(SystemClock.elapsedRealtime(),f.optString("jpeg"));
+            }
             if(!motion&&f==null)throw new java.io.IOException("电脑暂未返回画面，请检查屏幕录制权限");
             if(f!=null){
                 OpeningTrace trace=opening;
@@ -816,14 +904,14 @@ public class Main extends Activity {
                 boolean changeLayout=windowsHost!=isWindowsHost || windowsKeys!=extra;
                 windowsHost=isWindowsHost;windowsKeys=extra;
                 if(changeLayout && keyboard) dock();
-                if(!instance.equals(s.optString("instance"))){controls.clear();pendingTextEpoch=-1;}instance=s.optString("instance");privacyScreen.frame();boolean first=frame.isEmpty();
+                if(!instance.equals(s.optString("instance"))){controls.clear();pendingTextEpoch=-1;}instance=s.optString("instance");boolean first=frame.isEmpty();
                 String name=s.optString("computer");
                 if(first&&!name.isEmpty()&&!name.equals(computer)){
                     computer=name;selectedComputer.setText(devices.displayName(host.deviceId(),name));save();
                 }
                 if(!commandId.isEmpty()&&!commandInstance.equals(instance))releaseCommand();
                 commandCapable=s.optBoolean("supportsCommandHold",commandCapable);
-                fluidScroll=s.optBoolean("supportsFluidScroll",fluidScroll);boolean canScroll=s.optBoolean("supportsScrollToBottom");if(scrollToBottom!=canScroll){scrollToBottom=canScroll;stage.requestLayout();}frame=frameId;inputEnabled=s.optBoolean("inputEnabled");if(first)note("");
+                fluidScroll=s.optBoolean("supportsFluidScroll",fluidScroll);frame=frameId;privacyScreen.frame();inputEnabled=s.optBoolean("inputEnabled");if(first)note("");
                 pointerPad=s.optBoolean("supportsPointerPad",pointerPad);
                 sky.observe(s.optString("hostPlatform"));fullscreen.updateControls();
                 if(restoreFullscreen&&!frame.isEmpty()){restoreFullscreen=false;if(fullscreen.available())fullscreen.request();}
@@ -847,12 +935,25 @@ public class Main extends Activity {
         }catch(HostClient.UpgradeRequired required){
             upgradeRequired(epoch);
             return;
+        }catch(DirectPreview.CaptureFailure capture){
+            if(epoch!=generation||paused)return;
+            if(opening!=null){opening.mark("captureError");opening.finish();}
+            avc.close();direct.close();pendingVideoUi=new AtomicReference<>();
+            main.post(()->{
+                if(epoch!=generation||paused)return;
+                releaseCommand();controls.clear();frame="";inputEnabled=false;wave.clear();
+                fullscreen.exit();note(capture.getMessage()+" · 点此重试");
+                message.setOnClickListener(v->{if(epoch==generation&&!paused)start();});
+            });
+            return;
         }catch(HostClient.RelayDenied denied){
+            if(epoch!=generation||paused)return;
             if(opening!=null)opening.card.relay(5);
             if(direct.negotiating()){
                 main.postDelayed(()->{if(epoch==generation&&!paused)video.execute(()->fetch(epoch,win,cursor,true,preview));},150);
                 return;
             }
+            if(opening!=null){opening.mark("denied");opening.finish();}
             avc.close();direct.close();pendingVideoUi=new AtomicReference<>();
             main.post(()->{
                 if(epoch!=generation||paused)return;
@@ -901,6 +1002,11 @@ public class Main extends Activity {
                 message.setOnClickListener(v->{if(generation==epoch&&!paused)start();});}});
         }
         final double n=next;final boolean m=use;
+        if(idleDelay!=0){
+            final int wait=idleDelay;
+            main.post(()->idleWait(epoch,()->video.execute(()->fetch(epoch,win,0,m,preview)),wait));
+            return;
+        }
         if(delay==0){
             if(epoch==generation&&!paused)try{video.execute(()->fetch(epoch,win,n,m,preview));}
             catch(RejectedExecutionException stopped){if(!video.isShutdown())throw stopped;}
@@ -912,7 +1018,7 @@ public class Main extends Activity {
         if(paused&&!video.isShutdown())video.execute(direct::close);
     };
     protected void onPause(){
-        super.onPause();TailnetSettings.pause(this);releases.pause();
+        speaker.stop();super.onPause();TailnetSettings.pause(this);releases.pause();
         if(!releases.required)pauseRemote(watching()&&!isFinishing()&&!frame.isEmpty()
             ?BackgroundConnection.selected(getPreferences(0)):BackgroundConnection.NOW);
     }
@@ -920,7 +1026,7 @@ public class Main extends Activity {
     void pauseRemote(){pauseRemote(BackgroundConnection.NOW);}
     private void pauseRemote(BackgroundConnection option){
         main.removeCallbacks(expireBackground);
-        dismissConnectionSheet();privacyScreen.stop();wave.clear();voiceDock.cancelRecording();releaseCommand();
+        speaker.stop();dismissConnectionSheet();privacyScreen.pause(option.seconds>0);wave.clear();voiceDock.cancelRecording();releaseCommand();
         paused=true;invalidatePreview();
         long at=SystemClock.elapsedRealtime(),revision=routeRevision;
         HostClient current=host;
@@ -932,6 +1038,6 @@ public class Main extends Activity {
         if(ocean!=null)ocean.onPause();
     }
     protected void onResume(){super.onResume();if(refreshAlertCheck!=null)refreshAlertCheck.run();releases.resume(releaseBuild);if(!releases.required)resumeRemote();}
-    void resumeRemote(){main.removeCallbacks(expireBackground);if(checkout!=null)checkout.resume();if(refreshMembership!=null)refreshMembership.run();if(!email.isEmpty()){TaskAlerts.resume(this);if(stage!=null)stage.glyphs();}resuming=paused;paused=false;if(ocean!=null&&ocean.getVisibility()==View.VISIBLE)ocean.onResume();if(paired)start();resuming=false;TailnetSettings.observe(this);}
+    void resumeRemote(){main.removeCallbacks(expireBackground);if(checkout!=null)checkout.resume();if(refreshMembership!=null)refreshMembership.run();if(!email.isEmpty()){TaskAlerts.resume(this);if(stage!=null)stage.glyphs();}resuming=paused;if(resuming)route.settle();paused=false;if(ocean!=null&&ocean.getVisibility()==View.VISIBLE)ocean.onResume();if(paired)start();resuming=false;TailnetSettings.observe(this);}
     protected void onDestroy(){TailnetSettings.release(this);main.removeCallbacks(expireBackground);sky.close();releases.close();if(observingNetwork)getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(routeChange);privacyScreen.close();main.removeCallbacks(resumeRoute);invalidatePreview();network.shutdownNow();inputLane.shutdown();video.execute(()->{avc.close();direct.close();});video.shutdown();super.onDestroy();}
 }

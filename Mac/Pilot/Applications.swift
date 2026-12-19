@@ -87,6 +87,8 @@ struct Launch: Equatable, Hashable {
     var entries = [Entry]()
     var names = [String: Set<Launch>]()
     var shorthand = [String: Set<Launch>]()
+    private var abbreviated = [String: Set<Launch>]()
+    private var prefixes = [String: Set<Launch>]()
     var hints = [String]()
     init(_ items: [Entry], browser: URL? = nil) {
       entries = items.sorted {
@@ -99,6 +101,27 @@ struct Launch: Equatable, Hashable {
           let k = key(name)
           guard !k.isEmpty else { continue }
           names[k, default: []].insert(entry.app)
+          // Spoken Han prefixes are valid only in the application slot.
+          // Never expand an arbitrary label, dictation or model target.
+          if entry.app.path != nil, (4...16).contains(k.count),
+            k.allSatisfy({ String($0).wholeMatch(of: #/\p{Script=Han}/#) != nil })
+          {
+            for count in max(3, k.count - 4)..<k.count {
+              prefixes[String(k.prefix(count)), default: []].insert(entry.app)
+            }
+          }
+          // A spoken Chinese product name may omit an interior character.
+          // Keep at least two characters on each side. Resolve only for an
+          // explicit launch, never for a window title or text to be typed.
+          if entry.app.path != nil, (5...16).contains(k.count),
+            k.allSatisfy({ String($0).wholeMatch(of: #/\p{Script=Han}/#) != nil })
+          {
+            for i in k.indices.dropFirst(2).dropLast(2) {
+              var short = k
+              short.remove(at: i)
+              abbreviated[short, default: []].insert(entry.app)
+            }
+          }
           let words = name.split { !$0.isLetter && !$0.isNumber }
           guard words.count >= 2 else { continue }
           // Derive initials, partial names and mixed forms from product words.
@@ -124,6 +147,12 @@ struct Launch: Equatable, Hashable {
     func matches(_ name: String) -> Set<Launch> {
       let k = key(name)
       return names[k] ?? shorthand[k] ?? []
+    }
+    func openingMatches(_ name: String, allowPrefix: Bool = true) -> Set<Launch> {
+      let full = matches(name)
+      if !full.isEmpty { return full }
+      let k = key(name)
+      return (abbreviated[k] ?? []).union(allowPrefix ? (prefixes[k] ?? []) : [])
     }
     func suggestions(_ query: String) -> [Launch] {
       let q = key(query)
@@ -213,20 +242,26 @@ struct Launch: Equatable, Hashable {
     let found = matches(name)
     return found.count == 1 ? found.first : nil
   }
+  static func openingMatches(_ name: String) -> Set<Launch> {
+    if !loaded { reload() }
+    return catalog.openingMatches(name)
+  }
   static func parse(_ input: String) -> (Launch, String)? {
     if let literal = Spoken.launchName(Command.trim(input)), let match = resolve(literal) {
       return (match, "")
     }
     let s = Spoken.clean(input)
     guard let name = Spoken.launchName(s) else { return nil }
-    if let app = resolve(name) { return (app, "") }
+    let candidates = openingMatches(name)
+    if candidates.count > 1 { return nil }
+    if let app = candidates.first { return (app, "") }
     // A transcription may fuse the product name with an unrestricted
     // instruction. Match the longest unambiguous installed name at a word
     // boundary, including catalog-derived initials, without a verb whitelist.
-    return leadingApplication(name)
+    return leadingApplication(name, opening: true)
   }
 
-  static func leadingApplication(_ clause: String) -> (Launch, String)? {
+  static func leadingApplication(_ clause: String, opening: Bool = false) -> (Launch, String)? {
     if !loaded { reload() }
     let prefix = String(clause.prefix(100))
     for i in prefix.indices.reversed() {
@@ -240,10 +275,22 @@ struct Launch: Equatable, Hashable {
       }
       let k = key(name)
       guard k.count >= 2 else { continue }
-      let found = catalog.matches(name)
+      let exact = catalog.matches(name)
+      let rest = Command.trim(String(clause.dropFirst(name.count)))
+      let found: Set<Launch>
+      if !exact.isEmpty {
+        found = exact
+      } else if [
+        "里", "中", "上", "帮我", "给我", "搜", "查找", "切到", "切换", "点击", "然后", "打开", "播放", "新建", "找", "去",
+      ].contains(where: rest.hasPrefix) || right.isPunctuation || right.isWhitespace {
+        found = catalog.openingMatches(name)
+      } else if opening {
+        found = catalog.openingMatches(name, allowPrefix: false)
+      } else {
+        continue
+      }
       if found.count > 1 { return nil }
       guard let app = found.first else { continue }
-      let rest = Command.trim(String(clause.dropFirst(name.count)))
       if !rest.isEmpty { return (app, rest) }
     }
     return nil
@@ -263,7 +310,7 @@ enum Spoken {
       input,
       [
         "你好", "麻烦你", "麻烦", "请问", "能不能", "你能不能", "你可不可以", "能否", "你能否", "你可以", "你能", "可以", "可以请",
-        "可否", "请", "你", "帮我", "给我", "替我", "我想让你", "我想", "现在", "先", "一下", "能",
+        "可否", "请", "你", "帮我", "给我", "替我", "为我", "我想让你", "我想", "现在", "先", "一下", "能",
       ])
     for end in ["可以吗", "好不好", "好吗", "行吗", "一下吧", "一下", "吗", "嘛", "呗", "吧", "呢", "呀", "啊", "啦", "了"]
     where s.hasSuffix(end) {

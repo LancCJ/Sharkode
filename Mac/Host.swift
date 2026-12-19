@@ -140,6 +140,12 @@ final class Host: ObservableObject {
         guard let stored = UserDefaults.standard.object(forKey: key) else { return defaultValue }
         return stored as? Bool ?? false
     }
+    @Published private(set) var initialMapping = false
+    func allowInitialMapping(_ enabled: Bool) {
+        guard account != nil, online, temporaryMapping else { return }
+        UserDefaults.standard.set(enabled, forKey: deviceKey + ".initialMapping")
+        applyTemporaryMapping(true)
+    }
     @Published private(set) var temporaryMapping = false
     func allowTemporaryMapping(_ enabled: Bool) {
         guard account != nil, online else { return }
@@ -148,8 +154,10 @@ final class Host: ObservableObject {
     }
     private func applyTemporaryMapping(_ enabled: Bool) {
         temporaryMapping = enabled
+        initialMapping = enabled && sharingPreference("initialMapping", defaultValue: true)
         #if canImport(SharkPeer)
         PeerSetMappingAllowed(temporaryMapping)
+        PeerSetInitialMappingAllowed(initialMapping)
         #endif
     }
     func allow(_ enabled: Bool) {
@@ -310,9 +318,12 @@ final class Host: ObservableObject {
         guard !unlinking, !online, account != nil else { return }
         note = ""
         online = true
+        #if SHARKODE_LID
+        LidDesktop.sharing = true
+        #endif
         privacyAllowed = sharingPreference("privacyAllowed")
-        // Sharing a desktop alone grants no permission to change the gateway.
-        applyTemporaryMapping(sharingPreference("temporaryMapping", defaultValue: false))
+        // Default to first-attempt mapping unless a local preference overrides it.
+        applyTemporaryMapping(sharingPreference("temporaryMapping", defaultValue: true))
         // A previously remembered phone must never expand to all paired phones on upgrade.
         SkyReceiver.sharing = true
         applyMicrophone(sharingPreference("microphoneAllowed") && SkyConsent.shared.remembered == nil)
@@ -327,7 +338,12 @@ final class Host: ObservableObject {
     private func applyMicrophone(_ enabled: Bool) {
         microphoneAllowed = enabled
         SkyReceiver.allowed = enabled
-        if !enabled { SkyReceiver.current?.stop() }
+        if !enabled {
+            SkyReceiver.current?.stop()
+            #if PILOT_HOST
+            RemotePilot.shared.close()
+            #endif
+        }
     }
     @Published private(set) var privacyAllowed = false
     private var curtain: [NSPanel] = []
@@ -477,6 +493,9 @@ final class Host: ObservableObject {
     }
 
     func stop() {
+        #if SHARKODE_LID
+        LidDesktop.sharing = false
+        #endif
         applyTemporaryMapping(false)
         SkyReceiver.sharing = false
         applyMicrophone(false)
@@ -500,7 +519,7 @@ final class Host: ObservableObject {
     private let displayWake = DisplayWakeOnView()
     private let attachments = AttachmentInbox()
     private func state(_ frame: DesktopFrame? = nil) -> Reply {
-        .state(Snapshot(instance: generation, computer: ProcessInfo.processInfo.hostName, inputEnabled: desktop.inputEnabled, frame: frame, supportsLivePreview: true, displayVideo:true, mediaPush:true, switchesVideoWindow:true, supportsAttachments:true, hostPlatform:"macos", supportsPeer: true, trickleV1:true, desktopBuild:Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""), supportsVideo: true, supportsMotionFrames: true, supportsMacGestures:true, supportsPointerPad: true, supportsManualInput: true, supportsCommandHold:desktop is MacDesktop, supportsLiveDrag:true, supportsRelativePad:true, supportsFluidScroll: true, supportsScrollToBottom: true))
+        .state(Snapshot(instance: generation, computer: ProcessInfo.processInfo.hostName, inputEnabled: desktop.inputEnabled, frame: frame, supportsLivePreview: true, displayVideo:true, mediaPush:true, switchesVideoWindow:true, supportsAttachments:true, hostPlatform:"macos", supportsPeer: true, trickleV1:true, desktopBuild:Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""), supportsVideo: true, supportsMotionFrames: true, supportsMacGestures:true, supportsPointerPad: true, supportsManualInput: true, supportsCommandHold:desktop is MacDesktop, supportsLiveDrag:true, supportsRelativePad:true, supportsFluidScroll: true))
     }
     func handle(_ request: Request) async -> Reply {
         guard authorized() else { if online { stop() }; return .rejected(HostAccess.explanation) }

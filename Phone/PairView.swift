@@ -303,7 +303,7 @@ struct PhoneSettings: View {
     @State private var redeemCode = false
     @State private var redeemError: String?
     @State private var preparing=false
-    private enum Detail {case membership, friends}
+    private enum Detail {case membership, friends, preferences, connection, notifications}
     @State private var detail:Detail = .membership
     @State private var showingDetail=false
     @State private var friendSnapshot:FriendPage.Snapshot?
@@ -314,6 +314,7 @@ struct PhoneSettings: View {
     @State private var legacyLink = false
     @State private var signOutError: String?
     @State private var renew = false
+    @AppStorage("fullscreenLandscape") private var fullscreenLandscape = true
     @AppStorage("watchIsland") private var watchIsland = true
     @AppStorage("deliveryActivity") private var island = true
     @AppStorage("sendMotion") private var sendMotion = true
@@ -329,16 +330,101 @@ struct PhoneSettings: View {
     @AppStorage("screenWaveEnabled") private var screenWaveEnabled = false
 
     var body: some View {
-        MembershipPages(showing:$showingDetail) {
+        // Read the selection before the conditional detail builder runs.
+        // The first push must not capture the initial membership selection.
+        let selected = detail
+        return MembershipPages(showing:$showingDetail) {
             settingsRoot
         } detail: {
-            if let account=model.account {
-                switch detail {
-                case .membership: MembershipView(account:account)
-                case .friends: FriendPage(account:account,snapshot:$friendSnapshot)
+            switch selected {
+            case .membership:
+                if let account=model.account { MembershipView(account:account) }
+            case .friends:
+                if let account=model.account { FriendPage(account:account,snapshot:$friendSnapshot) }
+            case .preferences:
+                settingsForm("用户偏好") {
+                    Section(locale.interfaceText("语言与输入")) {
+                        InterfaceLanguagePicker()
+                        Picker(selection:$preferManualInput) {
+                            Text(locale.interfaceText("按住说话")).tag(false)
+                            Text(locale.interfaceText("虚拟键盘与触摸板")).tag(true)
+                        } label: {
+                            Label(locale.interfaceText("默认输入方式"),systemImage:"keyboard")
+                        }.pickerStyle(.menu).accessibilityIdentifier("preferred-input")
+                        Button {gainSheet=true} label:{
+                            HStack{Label("触摸板灵敏度",systemImage:"cursorarrow.rays");Spacer();Text(pointerGain,format:.percent.precision(.fractionLength(0))).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)}
+                        }.sheet(isPresented:$gainSheet){PointerGainPreview(gain:$pointerGain).presentationDetents([.height(290)]).presentationDragIndicator(.visible)}
+                    }
+                    Section(locale.interfaceText("全屏")) {
+                        Toggle(isOn:$fullscreenLandscape) { Label(locale.interfaceText("全屏自动横屏"),systemImage:"rectangle.landscape.rotate") }.accessibilityIdentifier("fullscreen-landscape")
+                    }
+                    Section(locale.interfaceText("动效与反馈")) {
+                        Toggle(isOn:$sharkAnimationEnabled) {Label(locale.interfaceText("鲨鱼动画"),systemImage:"fish")}
+                        Toggle(isOn:$voiceLight) {Label(locale.interfaceText("录音光晕"),systemImage:"waveform")}
+                        Toggle(isOn:$screenWaveEnabled) {Label(locale.interfaceText("全屏光波"),systemImage:"water.waves")}
+                        Toggle(isOn:$sendMotion) {Label(locale.interfaceText("发送动效"),systemImage:"paperplane")}
+                        Toggle(isOn:$haptics) {Label(locale.interfaceText("触感反馈"),systemImage:"hand.tap")}
+                    }
+                }
+            case .connection:
+                settingsForm("连接与画质") {
+                    Section(locale.interfaceText("远程连接")) {
+                        Picker(selection: $connectionPreference) {
+                            ForEach(ConnectionPreference.allCases, id: \.self) { option in
+                                Text(locale.interfaceText(option.title)).tag(option)
+                            }
+                        } label: {
+                            Label(locale.interfaceText("连接方式"), systemImage: "network")
+                        }.pickerStyle(.menu).accessibilityIdentifier("connection-preference")
+                        Picker(selection:$backgroundConnection) {
+                            ForEach(BackgroundConnection.allCases,id:\.self) { option in
+                                Text(locale.interfaceText(option.title)).tag(option)
+                            }
+                        } label: {
+                            Label(locale.interfaceText("后台断开时间"),systemImage:"timer")
+                        }.pickerStyle(.menu).accessibilityIdentifier("background-connection")
+                        Picker(selection:$videoQuality) {
+                            ForEach(RemoteQuality.allCases,id:\.self) { q in Text(locale.interfaceText(q.title)).tag(q) }
+                        } label: {
+                            Label("画质偏好",systemImage:"display")
+                        }.pickerStyle(.menu).accessibilityIdentifier("video-quality")
+                        if videoQuality == .original {
+                            Text("优先保留原始分辨率，最长边 4096 像素。弱网时可能延迟或卡顿，流量消耗较高。需电脑端支持。").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            case .notifications:
+                settingsForm("通知与语音") {
+                    Section(locale.interfaceText("灵动岛")) {
+                        Toggle(isOn:$watchIsland) {Label(locale.interfaceText("灵动岛显示关注窗口"),systemImage:"bell.badge")}
+                        Toggle(isOn:$island) {Label(locale.interfaceText("灵动岛回执"),systemImage:"capsule")}
+                    }
+                    Section(locale.interfaceText("语音与通知")) {
+                        if let a=model.account {CloudVoiceConsent(account:a); SystemNoticePreference(account:a)}
+                    }
+                    if let account=model.historyAccount {
+                        WatchedWindowsSection(directory:WatchIsland.directory,account:account,computers:model.computers)
+                            .id(account)
+                    }
                 }
             }
         }.tint(.primary)
+    }
+    private func settingsForm<Content:View>(_ title:String, @ViewBuilder content:()->Content)->some View {
+        Form { content() }
+            .contentMargins(.top,6,for:.scrollContent)
+            .stationGlassList()
+            .navigationTitle(locale.interfaceText(title))
+            .navigationBarTitleDisplayMode(.inline)
+    }
+    private func settingsButton(_ page:Detail, _ title:String, _ icon:String)->some View {
+        Button { detail=page; showingDetail=true } label: {
+            HStack {
+                Label(locale.interfaceText(title),systemImage:icon)
+                Spacer()
+                Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }.settingsRow()
+        }
     }
     private var settingsRoot:some View {
         NavigationStack {
@@ -383,47 +469,10 @@ struct PhoneSettings: View {
                     }.buttonStyle(SettingsPress()).listRowInsets(EdgeInsets()).alignmentGuide(.listRowSeparatorLeading){_ in 0}
                 }
                 Section {
-                    InterfaceLanguagePicker()
-                    Picker(selection:$preferManualInput) {
-                        Text(locale.interfaceText("按住说话")).tag(false)
-                        Text(locale.interfaceText("虚拟键盘与触摸板")).tag(true)
-                    } label: {
-                        Label(locale.interfaceText("默认输入方式"),systemImage:"keyboard")
-                    }.pickerStyle(.menu).accessibilityIdentifier("preferred-input")
-                    Picker(selection: $connectionPreference) {
-                        ForEach(ConnectionPreference.allCases, id: \.self) { option in
-                            Text(locale.interfaceText(option.title)).tag(option)
-                        }
-                    } label: {
-                        Label(locale.interfaceText("连接方式"), systemImage: "network")
-                    }.pickerStyle(.menu).accessibilityIdentifier("connection-preference")
-                    Picker(selection:$backgroundConnection) {
-                        ForEach(BackgroundConnection.allCases,id:\.self) { option in
-                            Text(locale.interfaceText(option.title)).tag(option)
-                        }
-                    } label: {
-                        Label(locale.interfaceText("后台断开时间"),systemImage:"timer")
-                    }.pickerStyle(.menu).accessibilityIdentifier("background-connection")
-                    Picker(selection:$videoQuality) {
-                        ForEach(RemoteQuality.allCases,id:\.self) { q in Text(locale.interfaceText(q.title)).tag(q) }
-                    } label: {
-                        Label("画质偏好",systemImage:"display")
-                    }.pickerStyle(.menu).accessibilityIdentifier("video-quality")
-                    if videoQuality == .original {
-                        Text("优先保留原始分辨率，最长边 4096 像素。弱网时可能延迟或卡顿，流量消耗较高。需电脑端支持。").font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Button {gainSheet=true} label:{
-                        HStack{Label("触摸板灵敏度",systemImage:"cursorarrow.rays");Spacer();Text(pointerGain,format:.percent.precision(.fractionLength(0))).foregroundStyle(.secondary);Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)}
-                    }.sheet(isPresented:$gainSheet){PointerGainPreview(gain:$pointerGain).presentationDetents([.height(290)]).presentationDragIndicator(.visible)}
-                    Toggle(isOn:$sharkAnimationEnabled) {Label(locale.interfaceText("鲨鱼动画"),systemImage:"fish")}
-                    Toggle(isOn:$voiceLight) {Label(locale.interfaceText("录音光晕"),systemImage:"waveform")}
-                    Toggle(isOn:$screenWaveEnabled) {Label(locale.interfaceText("全屏光波"),systemImage:"water.waves")}
-                    Toggle(isOn:$sendMotion) {Label(locale.interfaceText("发送动效"),systemImage:"paperplane")}
-                    Toggle(isOn:$haptics) {Label(locale.interfaceText("触感反馈"),systemImage:"hand.tap")}
-                    Toggle(isOn:$watchIsland) {Label(locale.interfaceText("灵动岛显示关注窗口"),systemImage:"bell.badge")}
-                    Toggle(isOn:$island) {Label(locale.interfaceText("灵动岛回执"),systemImage:"capsule")}
-                    if let a=model.account {CloudVoiceConsent(account:a); SystemNoticePreference(account:a)}
-                }
+                    settingsButton(.preferences, "用户偏好", "slider.horizontal.3")
+                    settingsButton(.connection, "连接与画质", "network")
+                    settingsButton(.notifications, "通知与语音", "bell")
+                }.buttonStyle(SettingsPress()).listRowInsets(EdgeInsets()).alignmentGuide(.listRowSeparatorLeading){_ in 0}
                 Section {
                     LegalLinks()
                 }
@@ -611,6 +660,87 @@ struct PhoneFeedback: View {
         for (n,v) in [("message",message),("contact",contact)]{add("--\(k)\r\nContent-Disposition: form-data; name=\"\(n)\"\r\n\r\n\(v)\r\n")}
         for img in images{add("--\(k)\r\nContent-Disposition: form-data; name=\"image\"; filename=\"image.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");body.append(img);add("\r\n")};add("--\(k)--\r\n")
         do{_=try await account.post("feedback",data:body,contentType:"multipart/form-data; boundary="+k,timeout:90);message="";contact="";selections=[];images=[];note=locale.interfaceText("已提交，可在此查看回复");await refresh()}catch{note=error.localizedDescription}
+    }
+}
+
+struct WatchedWindowsSection: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scene
+    @ObservedObject var directory: WatchDirectory
+    let account: String
+    let computers: [PairedComputer]
+    @State private var confirmAll=false
+    private var rows:[WatchedWindow] {
+        directory.owner==account ? Array(directory.items.reversed()) : []
+    }
+    private func remove(_ targets:[WatchedWindow]) {
+        Task {await WatchIsland.reconcile(account,cancel:targets)}
+    }
+    var body: some View {
+        Section {
+            if rows.isEmpty {
+                Label(locale.interfaceText("暂无关注的窗口"),systemImage:"bell.slash")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(rows) { item in
+                    row(item)
+                }
+                if rows.count>1 {
+                    Button(role:.destructive) {confirmAll=true} label:{
+                        Label(locale.interfaceText("取消全部关注"),systemImage:"bell.slash")
+                            .foregroundStyle(AccountActionColor.destructive)
+                    }
+                    .disabled(!directory.removing.isEmpty)
+                    .confirmationDialog(locale.interfaceText("取消所有窗口的任务提醒？"),isPresented:$confirmAll,titleVisibility:.visible) {
+                        Button(locale.interfaceText("取消全部关注"),role:.destructive) {remove(rows)}
+                        Button(locale.interfaceText("取消"),role:.cancel) {}
+                    }
+                }
+                if let problem=directory.problem {
+                    HStack {
+                        Text(locale.interfaceText(problem.rawValue)).font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        if problem == .offline {
+                            Button(locale.interfaceText("重试")) {Task {await WatchIsland.reconcile(account)}}
+                        }
+                    }
+                }
+            }
+        } header: {
+            HStack {
+                Text(locale.interfaceText("当前关注的窗口"))
+                Spacer()
+                Text(verbatim:String(rows.count)).monospacedDigit()
+            }
+        } footer: {
+            if !rows.isEmpty {
+                Text(locale.interfaceText("灵动岛数字代表关注的窗口数。取消关注只会停止提醒，不会关闭窗口。"))
+            }
+        }
+        .task(id:scene == .active) {
+            if scene == .active {await WatchIsland.reconcile(account)}
+        }
+    }
+
+    private func row(_ item:WatchedWindow)->some View {
+        let name=computers.first{$0.id.lowercased()==item.device}?.displayName ?? locale.interfaceText("电脑")
+        let app=item.source.isEmpty ? locale.interfaceText("任务窗口") : item.source
+        return HStack(spacing:12) {
+            Image(systemName:"bell.fill").font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
+            WindowRowLabel(app:app,title:item.title,computer:name)
+            Spacer(minLength:0)
+            if directory.removing.contains(item.id) {
+                ProgressView().controlSize(.small)
+            } else {
+                Button {remove([item])} label:{
+                    Text(locale.interfaceText("取消关注")).font(.subheadline).frame(minHeight:44)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(AccountActionColor.destructive)
+                .disabled(!directory.removing.isEmpty)
+                .accessibilityHint(Text(verbatim:(item.title ?? app)+" · "+name))
+            }
+        }
     }
 }
 

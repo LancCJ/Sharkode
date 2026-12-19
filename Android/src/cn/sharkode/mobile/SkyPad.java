@@ -22,7 +22,7 @@ final class SkyPad extends View {
         refresh();
     }
     void refresh(){
-        String label=sky.status.isEmpty()?"按住 · Skydive":sky.status;
+        String label=sky.status.isEmpty()?(sky.pilot?"按住 · Pilot":"按住 · Skydive"):sky.status;
         if(!label.equals(getContentDescription()))setContentDescription(label);
         invalidate();
     }
@@ -56,9 +56,9 @@ final class SkyPad extends View {
             case MotionEvent.ACTION_DOWN:
                 getParent().requestDisallowInterceptTouchEvent(true);sky.press(this);break;
             case MotionEvent.ACTION_CANCEL:case MotionEvent.ACTION_UP:case MotionEvent.ACTION_POINTER_DOWN:
-                sky.release(this);break;
+                sky.release(this,event.getActionMasked()==MotionEvent.ACTION_UP);break;
         }
         return true;
     }
-    @Override protected void onDetachedFromWindow(){sky.release(this);super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){sky.release(this,false);super.onDetachedFromWindow();}
 }

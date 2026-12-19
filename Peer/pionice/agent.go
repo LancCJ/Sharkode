@@ -796,6 +796,9 @@ func (a *Agent) setSelectedPair(pair *CandidatePair) {
 }
 
 func (a *Agent) pingAllCandidates() {
+	policy, ok := a.net.(interface{ PaceInitialChecks() bool })
+	pace := ok && policy.PaceInitialChecks() && a.connectionState == ConnectionStateChecking
+
 	a.log.Trace("Pinging all candidates")
 
 	if len(a.checklist) == 0 {
@@ -809,6 +812,20 @@ func (a *Agent) pingAllCandidates() {
 			continue
 		}
 
+		// Trickle can wake the checklist many times in one tick. Do not
+		// burn the budget for existing pairs on each new candidate.
+		if pace && pair.bindingRequestCount > 0 && pair.RequestsReceived() == 0 {
+			interval := 90 * time.Millisecond
+			switch {
+			case pair.bindingRequestCount >= 16:
+				interval = 550 * time.Millisecond
+			case pair.bindingRequestCount >= 9:
+				interval = 390 * time.Millisecond
+			}
+			if time.Since(pair.LastRequestSentAt()) < interval {
+				continue
+			}
+		}
 		if pair.bindingRequestCount > a.maxBindingRequests {
 			if pair.reachable {
 				a.log.Warnf("Pair %s answers checks, but not padded ones, marking it as failed", pair)
@@ -1112,6 +1129,11 @@ func (a *Agent) addRemotePassiveTCPCandidate(remoteCandidate Candidate) {
 
 		dialIP := remoteDialIPForLocalInterface(ip, localIPs[i].addr)
 
+		if policy, ok := a.net.(interface {
+			AllowDirectTCP(netip.Addr, netip.Addr, int) bool
+		}); ok && !policy.AllowDirectTCP(localIPs[i].addr, dialIP, remoteCandidate.Port()) {
+			continue
+		}
 		conn := newActiveTCPConn(
 			a.loop,
 			net.JoinHostPort(localIPs[i].addr.String(), "0"),

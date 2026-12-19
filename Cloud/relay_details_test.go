@@ -86,3 +86,24 @@ func TestRelayOwnerDetails(t *testing.T) {
 		t.Fatal("unknown amount")
 	}
 }
+
+func TestRouteIssueScope(t *testing.T) {
+	var m routeMeter
+	for range 2 {
+		m.live.relayIssue("a", "mac", "relay_pro_required")
+	}
+	m.live.relayIssue("a", "pc", "relay_disabled")
+	if _, ok := m.dashboard(false)["errors"]; ok {
+		t.Fatal("private rows")
+	}
+	d := m.dashboard(true)
+	if d["error"] != 1 || len(d["errors"].([]relayRow)) != 2 || d["relay"] != 0 {
+		t.Fatal(d)
+	}
+	for i := range m.live.blocked {
+		m.live.blocked[i].row.LastSeen -= 3601
+	}
+	if m.dashboard(true)["error"] != 0 {
+		t.Fatal("expired")
+	}
+}

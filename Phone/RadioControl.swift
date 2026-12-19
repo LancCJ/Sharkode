@@ -15,7 +15,6 @@ struct RadioControl: View {
     private var showsActions: Bool { (!model.draft.isEmpty || sendingPulse) && !holding && !voice.preparing && !voice.recording }
     @Binding var sendingPulse: Bool
     var orb = false
-    @State private var pendingTarget: String?
     let openEditor: () -> Void
     @State private var pulseReset: Task<Void,Never>?
     @AppStorage("sendMotion") private var sendMotion = true
@@ -86,13 +85,6 @@ struct RadioControl: View {
         }.padding(.horizontal, 20).padding(.vertical, vertical == .compact ? 5 : 12)
             }
         }
-            .onChange(of:voice.completedPhrases) { _, _ in
-                guard let target=pendingTarget else { return }
-                pendingTarget=nil
-                if target==model.target?.id && voice.note.isEmpty && canSend && model.draft != original {
-                    if original.isEmpty { sendDraft() } else { openEditor() }
-                }
-            }
             .onChange(of:model.delivery) { _,_ in
                 pulseReset?.cancel()
                 if haptics { UIImpactFeedbackGenerator(style:.light).impactOccurred(intensity:0.65) }
@@ -136,7 +128,7 @@ struct RadioControl: View {
                             holding = true; cancelled = false; begin()
                         }, move:{ delta in if holding { cancelled = delta < -44 } },
                         up:{ interrupted, duration in
-                            let quickEdit = !interrupted && !cancelled && duration < 0.28 && original.isEmpty && !model.sending
+                            let quickEdit = !orb && !interrupted && !cancelled && duration < 0.28 && original.isEmpty && !model.sending
                             release(discard:interrupted || cancelled || quickEdit)
                             if quickEdit { Task { @MainActor in await Task.yield(); openEditor() } }
                         })
@@ -144,7 +136,7 @@ struct RadioControl: View {
                     .accessibilityElement().accessibilityLabel(locale.interfaceText("对讲录音")).accessibilityAddTraits(.isButton)
                     .accessibilityHint(locale.interfaceText("双击开始，再次双击结束"))
                     .accessibilityAction(named:"键盘输入") { openEditor() }
-                    .accessibilityAction { if voice.recording { voice.finishPhrase() } else { begin() } }
+                    .accessibilityAction { if voice.recording { voice.finishPhrase() } else if !voice.preparing && !model.sending { begin() } }
     }
     private var wave: some View {
         HStack(spacing: 2 * waveScale) {
@@ -155,22 +147,27 @@ struct RadioControl: View {
         }.accessibilityHidden(true)
     }
     private func begin() {
-        pendingTarget=nil
         original = model.draft
-        let saved = original
+        let saved = original, target=model.target?.id, device=model.computers.first?.id, owner=model.historyAccount
         captureTask = Task {
             guard let a=model.account else{return}; let consent=UserDefaults.standard.bool(forKey:CloudVoiceConsent.key(a))
             if AVAudioApplication.shared.recordPermission == .undetermined || !consent {
                 // Defer a first-use permission sheet until the finger has committed to recording.
                 try? await Task.sleep(for:.milliseconds(300))
             }
-            guard !Task.isCancelled else { return };guard consent else {askSpeechConsent=true;return}; await voice.start(account:model.account) { model.draft = saved.isEmpty ? $0 : saved + " " + $0 } }
+            guard !Task.isCancelled, model.target?.id==target, model.computers.first?.id==device, model.historyAccount==owner else { return }
+            guard consent else {askSpeechConsent=true;return}
+            await voice.start(account:model.account) { text in
+                guard model.target?.id==target, model.computers.first?.id==device, model.historyAccount==owner else {return}
+                model.draft = saved.isEmpty ? text : saved + " " + text
+            }
+        }
     }
     private func release(discard: Bool) {
         guard holding else { return }
         holding = false
         if discard { captureTask?.cancel(); voice.stop(); model.draft = original }
-        else if voice.recording { if orb { pendingTarget=model.target?.id }; voice.finishPhrase() } else { captureTask?.cancel(); voice.stop(); model.draft = original }
+        else if voice.recording { voice.finishPhrase() } else { captureTask?.cancel(); voice.stop(); model.draft = original }
         cancelled = false
         model.preserveDraft()
     }
@@ -462,9 +459,9 @@ struct SkyPad:View {
     @Environment(\.verticalSizeClass) private var vertical
     var body:some View {
         HStack(spacing:10){
-            Image(systemName:mic.active ? "waveform":"sparkles")
+            Group { if mic.pilot && !mic.active { Image("PilotMark").resizable().scaledToFit().frame(width:23,height:23) } else { Image(systemName:mic.active ? "waveform":"sparkles") } }
                 .scaleEffect(1+CGFloat(mic.power)*0.38)
-            if !orb {Text(mic.status.isEmpty ? "按住 · Skydive":mic.status).font(.headline).minimumScaleFactor(0.6).lineLimit(1)}
+            if !orb {Text(mic.status.isEmpty ? mic.prompt:mic.status).font(.headline).minimumScaleFactor(0.6).lineLimit(1)}
         }
         .foregroundStyle(.white).padding(.horizontal,orb ? 0:12)
         .frame(maxWidth:orb ? 48:.infinity).frame(height:orb ? 48:(vertical == .compact ? 50:64))
@@ -472,7 +469,7 @@ struct SkyPad:View {
         .overlay(Capsule().strokeBorder(LinearGradient(colors:[.cyan,.white,.indigo],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:mic.active ? 2:1))
         .shadow(color:.cyan.opacity(mic.active ? 0.4:0),radius:10)
         .overlay(alignment:.topTrailing){
-            if orb && !mic.status.isEmpty && !mic.active {Text(mic.status).font(.caption).padding(8).background(.regularMaterial,in:Capsule()).fixedSize().offset(y:-40)}
+            if orb && !mic.status.isEmpty && !mic.active {Text(String(mic.status.prefix(16))).font(.caption).padding(8).background(.regularMaterial,in:Capsule()).fixedSize().offset(y:-40)}
         }
         .contentShape(Capsule())
         .overlay {
@@ -480,7 +477,7 @@ struct SkyPad:View {
                 guard model.online, model.snapshot?.inputEnabled==true, !model.switchingPreview,
                       model.target?.isDisplay==true else {return}
                 mic.begin(model.pairing?.device)
-            },move:{_ in},up:{_,_ in mic.stop(mic.active || mic.connecting ? "":mic.status)})
+            },move:{_ in},up:{cancelled,_ in if mic.active || mic.connecting {mic.stop(commit:!cancelled)}})
             .clipShape(Capsule())
         }
         .padding(.horizontal,orb ? 0:20)

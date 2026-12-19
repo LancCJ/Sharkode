@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +23,8 @@ const maxMessage = 6 << 20
 const label = "sharkode-preview-1"
 
 type Link struct {
+	passive      *tcpBackup
+	speaker      speakerLane
 	network      *routeNet
 	wire         wireStats
 	updates      exchangeState
@@ -35,7 +38,7 @@ type Link struct {
 	mic          *w.DataChannel
 	micQ         chan []byte
 	input        *w.DataChannel
-	inputQ       chan []byte
+	inputQ       chan inputPacket
 	pc           *w.PeerConnection
 	mu           sync.Mutex
 	sendMu       sync.Mutex
@@ -63,11 +66,15 @@ func NewAnswerLink(stun, offer string) (*Link, error) {
 		return nil, err
 	}
 	full := len(offer) <= 48000 && strings.Contains(offer, "\r\n"+retryAttribute)
-	return newLinkOnNetwork(stun, "", "auto", full, screenNetwork(base), full && strings.Contains(offer, "\r\n"+trickleAttribute))
+	return configuredLink(stun, "", "auto", full, screenNetwork(base), answerTCP(offer, full && builtInPrimary(stun)), len(offer) <= 48000 && (full || builtInPrimary(stun)) && strings.Contains(offer, "\r\n"+trickleAttribute))
 }
 
+const primaryDNS = "gateway.example.invalid:443"
+const primaryIPv6 = "[2408:4005:310:e400:79c8:f852:4988:f9c5]:443"
+const primaryIPv4 = "192.0.2.45:443"
+
 func builtInPrimary(stun string) bool {
-	return stun == "stun:192.0.2.45:443" || stun == "stun:gateway.example.invalid:443"
+	return stun == "stun:"+primaryIPv4 || stun == "stun:"+primaryDNS
 }
 
 func discoveryServers(stun string, thorough bool) []w.ICEServer {
@@ -78,7 +85,7 @@ func discoveryServers(stun string, thorough bool) []w.ICEServer {
 	if builtInPrimary(stun) {
 		servers = append(servers, w.ICEServer{URLs: []string{"stun:stun.l.google.com:19302"}})
 		// Pion filters by address family before sending probes.
-		servers = append(servers, w.ICEServer{URLs: []string{"stun:[2408:4005:310:e400:79c8:f852:4988:f9c5]:443"}})
+		servers = append(servers, w.ICEServer{URLs: []string{"stun:" + primaryIPv6}})
 		if thorough {
 			servers = append(servers,
 				w.ICEServer{URLs: []string{"stun:stun.cloudflare.com:3478"}},
@@ -95,13 +102,20 @@ func NewViewerLink(stun, ifacePrefix, preference string, thorough bool) (*Link, 
 	if err != nil {
 		return nil, err
 	}
-	return linkOnNetwork(stun, ifacePrefix, preference, thorough, screenNetwork(base))
+	role := noTCP
+	if thorough && builtInPrimary(stun) && preference != "tailscale" {
+		role = viewerTCP
+	}
+	return configuredLink(stun, ifacePrefix, preference, thorough, screenNetwork(base), role, false)
 }
 
 func linkOnNetwork(stun, ifacePrefix, preference string, thorough bool, base transport.Net) (*Link, error) {
 	return newLinkOnNetwork(stun, ifacePrefix, preference, thorough, base, false)
 }
 func newLinkOnNetwork(stun, ifacePrefix, preference string, thorough bool, base transport.Net, mayMap bool) (*Link, error) {
+	return configuredLink(stun, ifacePrefix, preference, thorough, base, noTCP, mayMap)
+}
+func configuredLink(stun, ifacePrefix, preference string, thorough bool, base transport.Net, role tcpRole, mayMap bool) (*Link, error) {
 	var s w.SettingEngine
 	planner := newPathPlanner()
 	network, err := networkForLink(base, ifacePrefix, planner)
@@ -109,22 +123,38 @@ func newLinkOnNetwork(stun, ifacePrefix, preference string, thorough bool, base 
 		return nil, err
 	}
 	network.preference = preference
-	if !thorough && builtInPrimary(stun) {
-		network.initialPrimary = stun
+	if builtInPrimary(stun) {
+		network.primary = stun
+		network.cellular = strings.HasPrefix(ifacePrefix, "pdp_ip") || strings.HasPrefix(ifacePrefix, "=")
+		network.fullHost = thorough && mayMap
 	}
 	s.SetNet(network)
-	s.SetNetworkTypes([]w.NetworkType{w.NetworkTypeUDP4, w.NetworkTypeUDP6})
+	// Keep replay protection enabled and remember duplicates throughout the video reorder window.
+	s.SetSRTPReplayProtectionWindow(videoRepairPackets)
+
 	// Keep srflx sockets bound to the same interface set as the host candidates.
 	s.SetInterfaceFilter(func(name string) bool { return matchesInterface(name, ifacePrefix) })
 	if err = s.SetICERenomination(); err != nil {
 		return nil, err
 	}
 	s.SetICETimeouts(5*time.Second, 25*time.Second, time.Second)
-	s.SetICEMaxBindingRequests(12)
+	if network.primary != "" {
+		s.SetICEMaxBindingRequests(18)
+	} else {
+		s.SetICEMaxBindingRequests(12)
+	}
 	s.SetSrflxAcceptanceMinWait(100 * time.Millisecond)
 	s.SetPrflxAcceptanceMinWait(150 * time.Millisecond)
-	s.SetSTUNGatherTimeout(1200 * time.Millisecond)
-	cfg := w.Configuration{ICEServers: discoveryServers(stun, thorough)}
+	// Full discovery allows a fifth first-party request at 1.65 s.
+	// Third-party endpoints keep the standard RTO and three sends.
+	gather := 1200 * time.Millisecond
+	if thorough {
+		gather = 2100 * time.Millisecond
+	}
+	s.SetSTUNGatherTimeout(gather)
+	// Trickle-capable answering desktops race the existing alternate STUN
+	// endpoint immediately. Don't wait for a full viewer retry to advertise it.
+	cfg := w.Configuration{ICEServers: discoveryServers(stun, thorough || mayMap)}
 	// An idle desktop may not advance the NACK history for seconds.
 	// Never repeat a request for an obsolete frame indefinitely.
 	media := new(w.MediaEngine)
@@ -135,20 +165,27 @@ func newLinkOnNetwork(stun, ifacePrefix, preference string, thorough bool, base 
 	if err = w.RegisterDefaultInterceptorsWithOptions(media, registry, w.WithNackGeneratorOptions(nack.GeneratorMaxNacksPerPacket(2))); err != nil {
 		return nil, err
 	}
+	passive := network.configureTCP(&s, network.tcpScopeFor(role))
 	pc, e := w.NewAPI(w.WithSettingEngine(s), w.WithMediaEngine(media), w.WithInterceptorRegistry(registry)).NewPeerConnection(cfg)
 	if e != nil {
+		if passive != nil {
+			_ = passive.Close()
+		}
 		return nil, e
 	}
 	if mayMap {
-		network.lease = newPortSession()
+		network.lease = newPortSession(!thorough)
 	}
-	p := &Link{network: network, planner: planner, thorough: thorough, micQ: make(chan []byte, 6), inputQ: make(chan []byte, 64), pc: pc, opened: make(chan struct{}), done: make(chan struct{}), incoming: make(chan []byte, 2)}
+	p := &Link{passive: passive, network: network, planner: planner, thorough: thorough, micQ: make(chan []byte, 48), inputQ: make(chan inputPacket, 64), pc: pc, opened: make(chan struct{}), done: make(chan struct{}), incoming: make(chan []byte, 2)}
 	p.wire.origin = time.Now()
 	p.vid.packets = make(chan receivedVideo, videoQueueSize)
 	// Ask the host encoder for a clean frame on a path change. The initial
 	// nomination already gets a keyframe from normal stream startup.
 	var nominated atomic.Bool
 	pc.SCTP().Transport().ICETransport().OnSelectedCandidatePairChange(func(*w.ICECandidatePair) {
+		if passive != nil {
+			passive.stopListening()
+		}
 		p.markTime(&p.wire.pair)
 		if nominated.Swap(true) {
 			p.vid.refresh.Store(true)
@@ -164,6 +201,10 @@ func newLinkOnNetwork(stun, ifacePrefix, preference string, thorough bool, base 
 	return p, nil
 }
 func (p *Link) attach(d *w.DataChannel) {
+	if d.Label() == speakerLabel {
+		p.attachSpeaker(d, false)
+		return
+	}
 	p.mu.Lock()
 	if d.Label() == micLabel {
 		if p.mic != nil {
@@ -176,6 +217,14 @@ func (p *Link) attach(d *w.DataChannel) {
 		d.OnMessage(func(m w.DataChannelMessage) {
 			if len(m.Data) == 0 || len(m.Data) > 700 {
 				return
+			}
+			// Preserve the old six-frame latency bound for raw Skydive only.
+			// Do not trim numbered Pilot audio on a following release or ping.
+			if m.Data[0] == 8 && len(m.Data) == 657 && len(p.micQ) >= 6 {
+				select {
+				case <-p.micQ:
+				default:
+				}
 			}
 			select {
 			case p.micQ <- m.Data:
@@ -206,7 +255,7 @@ func (p *Link) attach(d *w.DataChannel) {
 				return
 			}
 			select {
-			case p.inputQ <- m.Data:
+			case p.inputQ <- inputPacket{m.Data, time.Now()}:
 			default:
 				go d.Close()
 			}
@@ -263,8 +312,15 @@ func usableMapping(c *w.ICECandidate) bool {
 	if c == nil || c.Typ != w.ICECandidateTypeSrflx {
 		return false
 	}
-	ip := net.ParseIP(c.Address)
-	return ip.IsGlobalUnicast() && !ip.IsPrivate()
+	ip, err := netip.ParseAddr(c.Address)
+	return err == nil && publicMapping(ip)
+}
+
+// Keep non-public candidates for connectivity checks, but do not let them
+// shorten gathering or count as proof of a public mapping.
+func publicMapping(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !shared4.Contains(ip) && !synthetic4.Contains(ip)
 }
 
 type localGather struct {
@@ -320,6 +376,9 @@ func (p *Link) finishLocal(g *localGather) (string, error) {
 	if p.updates.requested {
 		p.startUpdates()
 		hints += trickleAttribute
+		if p.network != nil && p.network.tcp != nil && (g.kind == w.SDPTypeOffer || p.passive != nil) {
+			hints += tcpAttribute
+		}
 	}
 	if g.kind == w.SDPTypeOffer || p.planner.enabled.Load() {
 		hints += routingAttribute
@@ -418,13 +477,23 @@ func (p *Link) Accept(answer string) error {
 	if len(answer) > 48000 {
 		return errors.New("invalid answer")
 	}
+	// Commit negotiated capabilities only after Pion accepts this answer.
+	if err := p.pc.SetRemoteDescription(w.SessionDescription{Type: w.SDPTypeAnswer, SDP: answer}); err != nil {
+		return err
+	}
 	if p.updates.requested && !strings.Contains(answer, "\r\n"+trickleAttribute) {
 		p.updates.Lock()
 		p.updates.enabled = false
 		p.updates.Unlock()
 	}
+	if p.network != nil && p.network.tcp != nil {
+		s := p.network.tcp
+		s.mu.Lock()
+		s.confirmed = p.updates.requested && strings.Contains(answer, "\r\n"+tcpAttribute) && strings.Contains(answer, "\r\n"+trickleAttribute)
+		s.mu.Unlock()
+	}
 	p.planner.enabled.Store(strings.Contains(answer, "\r\n"+routingAttribute))
-	return p.pc.SetRemoteDescription(w.SessionDescription{Type: w.SDPTypeAnswer, SDP: answer})
+	return nil
 }
 
 // Poll the latched state before arming a timer. When both cases are
@@ -522,7 +591,11 @@ func (p *Link) Route() string {
 			}
 		}
 	}
-	return iface + "/" + pair.Local.Typ.String() + "/" + pair.Remote.Typ.String()
+	route := iface + "/" + pair.Local.Typ.String() + "/" + pair.Remote.Typ.String()
+	if pair.Local.Protocol == w.ICEProtocolTCP {
+		route += "/tcp"
+	}
+	return route
 }
 func (p *Link) Close() {
 	p.once.Do(func() {
@@ -531,6 +604,9 @@ func (p *Link) Close() {
 			p.network.lease.cancel()
 		}
 		_ = p.pc.Close()
+		if p.passive != nil {
+			_ = p.passive.Close()
+		}
 	})
 }
 
@@ -555,14 +631,27 @@ func (p *Link) SendInput(b []byte) error {
 	}
 	return d.Send(b)
 }
+
+// Stamp arrival before the Android worker drains queued receipts. Its next
+// read may happen long after a gesture ended.
+type inputPacket struct {
+	data []byte
+	at   time.Time
+}
+
 func (p *Link) ReadInput(ms int) ([]byte, error) {
+	packet, err := p.readTimedInput(ms)
+	return packet.data, err
+}
+
+func (p *Link) readTimedInput(ms int) (inputPacket, error) {
 	select {
 	case b := <-p.inputQ:
 		return b, nil
 	case <-p.done:
-		return nil, errors.New("closed")
+		return inputPacket{}, errors.New("closed")
 	case <-time.After(time.Duration(ms) * time.Millisecond):
-		return []byte{0}, nil // idle tick; never pass nil data with nil NSError through gomobile
+		return inputPacket{data: []byte{0}}, nil // idle tick for gomobile
 	}
 }
 

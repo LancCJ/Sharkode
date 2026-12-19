@@ -215,15 +215,21 @@ final class MacDesktop: DesktopIO {
     }
 
     private func recentDisplay(_ id: CGDirectDisplayID, bounds: CGRect) -> SCDisplay? {
-        guard curtainWindows.isEmpty, .now < displayExpiry, CGDisplayIsActive(id) != 0,
+        guard curtainWindows.isEmpty, .now < displayExpiry, CGDisplayIsActive(id) > 0,
               CGDisplayMirrorsDisplay(id) == kCGNullDirectDisplay, CGDisplayBounds(id) == bounds else { return nil }
         return listedDisplays.first { $0.displayID == id && $0.frame == bounds }
     }
 
     private func displayID(_ key: String) throws -> CGDirectDisplayID {
-        if key == "$main-display" { return CGMainDisplayID() }
+        if key == "$main-display" {
+            #if SHARKODE_LID
+            return LidDesktop.mainScreen()
+            #else
+            return CGMainDisplayID()
+            #endif
+        }
         guard key.hasPrefix("$display-"), let id = UInt32(key.dropFirst(9)),
-              CGDisplayIsActive(id) != 0, CGDisplayMirrorsDisplay(id) == kCGNullDirectDisplay else {
+              CGDisplayIsActive(id) > 0, CGDisplayMirrorsDisplay(id) == kCGNullDirectDisplay else {
             throw LinkError("显示器已断开，请刷新窗口列表。")
         }
         return id
@@ -475,7 +481,7 @@ final class MacDesktop: DesktopIO {
         remembered = remembered.filter { listed[$0.key] != nil }
         let displays = content.displays.compactMap { screen -> WindowTarget? in
             let id = screen.displayID
-            guard id != CGMainDisplayID(), CGDisplayIsActive(id) != 0, CGDisplayMirrorsDisplay(id) == kCGNullDirectDisplay else { return nil }
+            guard id != CGMainDisplayID(), CGDisplayIsActive(id) > 0, CGDisplayMirrorsDisplay(id) == kCGNullDirectDisplay else { return nil }
             let name = NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }?.localizedName
             return WindowTarget(id: "$display-\(id)", app: name ?? "副屏", title: "\(screen.width) × \(screen.height)")
         }
@@ -714,7 +720,7 @@ final class MacDesktop: DesktopIO {
         // the only invalidation was replacing the display exclusion filter.
         let curtain = curtainRevision, sharing = sharingRevision
         do {
-            return try await captureFrames(window:id, after:after, video:video)
+            return try await readDuringHandoff(id:id, after:after, video:video)
         } catch {
             let changes = curtainRevision &- curtain
             guard changes > 0, sharingRevision &- sharing == changes, !Task.isCancelled,
@@ -722,6 +728,29 @@ final class MacDesktop: DesktopIO {
             // Start the replacement encoder from a fresh independent frame.
             return try await captureFrames(window:id, after:0, video:true)
         }
+    }
+
+    private func readDuringHandoff(id: String, after: Double, video: Bool) async throws -> [(DesktopFrame, FrameContext)] {
+        #if SHARKODE_LID
+        if id == "$main-display", video, LidDesktop.sharing, LidDesktop.enabled {
+            let sharing = sharingRevision
+            for attempt in 0...6 {
+                do { return try await captureFrames(window:id, after:attempt == 0 ? after : 0, video:true) }
+                catch {
+                    guard !Task.isCancelled, sharingRevision == sharing, LidDesktop.sharing, LidDesktop.enabled,
+                          !(error is CancellationError), attempt < 6 else { throw error }
+                    _ = LidDesktop.refresh(nativeFailed: attempt > 0 && CGPreflightScreenCaptureAccess())
+                    guard LidDesktop.transitioning else { throw error }
+                    listedDisplays.removeAll()
+                    cachedDisplay = nil
+                    let revision = captureRevision
+                    try await Task.sleep(for:.milliseconds(240))
+                    guard sharing == sharingRevision, revision == captureRevision, LidDesktop.sharing, LidDesktop.enabled else { throw CancellationError() }
+                }
+            }
+        }
+        #endif
+        return try await captureFrames(window:id, after:after, video:video)
     }
 
     private func captureFrames(window id: String, after: Double, video: Bool) async throws -> [(DesktopFrame, FrameContext)] {
@@ -792,7 +821,7 @@ final class MacDesktop: DesktopIO {
     }
 
     func capture() async throws -> (Data, FrameContext) {
-        try await captureDisplay(CGMainDisplayID())
+        try await captureDisplay(displayID("$main-display"))
     }
 
     private func captureDisplay(_ id: CGDirectDisplayID) async throws -> (Data, FrameContext) {
@@ -1420,7 +1449,7 @@ final class MacDesktop: DesktopIO {
     }
     func perform(_ gesture: Gesture, on frame: FrameContext) async throws {
         guard inputEnabled else { throw LinkError("请在 Mac 的辅助功能中允许 Sharkode 控制电脑。") }
-        if frame.pinned == nil, CGDisplayIsActive(frame.display) == 0 || frame.bounds != CGDisplayBounds(frame.display) {
+        if frame.pinned == nil, CGDisplayIsActive(frame.display) <= 0 || frame.bounds != CGDisplayBounds(frame.display) {
             releaseDrag()
             throw LinkError("显示器已变化，请刷新画面。")
         }
@@ -1523,7 +1552,7 @@ final class MacDesktop: DesktopIO {
         if frame.pinned != nil,let id=frame.window {
             let xy:(Double,Double)?
             switch gesture {
-            case .click(let x,let y),.secondaryClick(let x,let y),.padDouble(let x,let y),.padWheel(let x,let y,_,_),.scrollPixels(let x,let y,_),.scroll(let x,let y,_),.scrollToBottom(let x,let y):xy=(x,y)
+            case .click(let x,let y),.secondaryClick(let x,let y),.padDouble(let x,let y),.padWheel(let x,let y,_,_),.scrollPixels(let x,let y,_),.scroll(let x,let y,_):xy=(x,y)
             default:xy=nil
             }
             if let xy {
@@ -1716,39 +1745,6 @@ final class MacDesktop: DesktopIO {
             guard frame.pinned == nil || (hitBounds != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == frame.pid) || context().window == frame.window else {throw LinkError("当前窗口已切换。")}
             guard distance != 0 else {return}
             try postScroll(at:point,frame:frame,bounds:bounds,amount:distance,pixels:true)
-        case .scrollToBottom(let x, let y):
-            guard frame.pinned != nil, let windowID = frame.window else { throw LinkError("请先选择对话所在的窗口。") }
-            let point = try location(x, y, bounds)
-            try await verifyPoint(point, frame: frame)
-            try Task.checkCancellation()
-            let app = AXUIElementCreateApplication(frame.pid)
-            AXUIElementSetMessagingTimeout(app, 0.15)
-            var hit: AXUIElement?
-            AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit)
-            let owner = attribute(app, kAXFocusedWindowAttribute)
-            let deadline = ProcessInfo.processInfo.systemUptime + 0.5
-            for _ in 0..<32 {
-                guard ProcessInfo.processInfo.systemUptime < deadline, let item = hit, let owner,
-                      attribute(item, kAXWindowAttribute).map({ CFEqual($0, owner) }) == true else { break }
-                if let bar = attribute(item, kAXVerticalScrollBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID() {
-                    let element = bar as! AXUIElement
-                    let end = attribute(element, kAXMaxValueAttribute) ?? NSNumber(value: 1)
-                    if AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, end) == .success { return }
-                }
-                guard let parent = attribute(item, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
-                hit = (parent as! AXUIElement)
-            }
-            // Some Electron views draw the scrollbar themselves. Route a long wheel
-            // event through the same hit-tested point without changing keyboard focus.
-            guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
-                                      wheel1: -800_000, wheel2: 0, wheel3: 0) else { throw LinkError("无法滚动此区域。") }
-            guard context().window == windowID, try geometry(windowID, pid: frame.pid).0 == bounds else {
-                throw LinkError("窗口位置已变化，请在新画面上重试。")
-            }
-            try await verifyPoint(point, frame: frame)
-            try Task.checkCancellation()
-            wheel.location = point
-            wheel.post(tap: .cghidEventTap)
         case .type(let text, let enter):
             let now=context()
             guard frame.pid > 0, now.pid == frame.pid, now.window == frame.window else { throw LinkError("前台窗口已切换，请确认画面后再发送。") }
@@ -1912,8 +1908,8 @@ struct DirectVideoBudget {
     private var lastRefresh = -Double.infinity
     private var changed = -Double.infinity
     private var current: Int?
-    mutating func rate(compact: Bool, refresh: Bool, now: Double, manualRate:Int?=nil, oversized:Bool=false) -> Int? {
-        let maximum = manualRate ?? (compact ? 1_650_000 : 4_000_000)
+    mutating func rate(compact: Bool, refresh: Bool, now: Double, manualRate:Int?=nil, oversized:Bool=false, weak:Bool=false) -> Int? {
+        let maximum = manualRate ?? (weak ? 950_000 : compact ? 1_650_000 : 4_000_000)
         let minimum = manualRate == nil ? (compact ? 700_000 : 1_800_000) : 4_000_000
         if oversized {
             current=max(minimum,(current ?? maximum)/2)
@@ -2072,6 +2068,7 @@ private final class ReadingStream: NSObject, SCStreamOutput {
     }
     let title: String
     let quality = PeerCapture.quality
+    let weakDirect = PeerCapture.weakDirect
     let paceVideo = PeerCapture.paceVideo
     let prioritizeFrames = PeerCapture.prioritizeFrames
     let compactVideo = PeerCapture.compactVideo
@@ -2084,7 +2081,7 @@ private final class ReadingStream: NSObject, SCStreamOutput {
     func matches(_ id: String, video: Bool) -> Bool {
         self.id == id && self.video == video && detailed == PeerCapture.detailed &&
         relayed == (PeerCapture.relayBitrate != nil) && mediaTrack == PeerCapture.mediaTrack &&
-        prioritizeFrames == PeerCapture.prioritizeFrames && paceVideo == PeerCapture.paceVideo &&
+        weakDirect == PeerCapture.weakDirect && prioritizeFrames == PeerCapture.prioritizeFrames && paceVideo == PeerCapture.paceVideo &&
         compactVideo == PeerCapture.compactVideo && quality == PeerCapture.quality
     }
     private let codec: VTCompressionSession?
@@ -2136,13 +2133,14 @@ private final class ReadingStream: NSObject, SCStreamOutput {
         let compactVideo = PeerCapture.compactVideo
         // A direct viewer may ask for fewer pixels without lowering capture cadence.
         let fast = video && PeerCapture.prioritizeFrames
-        let fps = fast ? 60 : compactVideo ? (PeerCapture.paceVideo ? 30 : 45) : min(120, max(60, displays.max(by: { $0.0 < $1.0 })?.1 ?? 60))
+        let weakDirect = PeerCapture.weakDirect
+        let fps = weakDirect ? 30 : fast ? 60 : compactVideo ? (PeerCapture.paceVideo ? 30 : 45) : min(120, max(60, displays.max(by: { $0.0 < $1.0 })?.1 ?? 60))
         targetFPS = Int32(fps)
         let config = SCStreamConfiguration()
         let mode = PeerCapture.quality
         historyLimit=CaptureFrameBudget.history(video:video,mediaTrack:PeerCapture.mediaTrack,
             highQuality:mode == .original || mode == .hd,detailed:PeerCapture.detailed)
-        let edge:CGFloat = fast ? (compactVideo ? 960 : 1280) : mode == .original ? CGFloat(WindowVideoSample.maxEdge) : mode == .hd ? 2560 : compactVideo ? 1280 : PeerCapture.detailed ? 2560 : 1920
+        let edge:CGFloat = weakDirect ? 960 : fast ? (compactVideo ? 960 : 1280) : mode == .original ? CGFloat(WindowVideoSample.maxEdge) : mode == .hd ? 2560 : compactVideo ? 1280 : PeerCapture.detailed ? 2560 : 1920
         let scale = min(CGFloat(filter.pointPixelScale), (video ? edge : 1200) / max(bounds.width, bounds.height))
         config.width = max(2, Int(bounds.width * scale) / 2 * 2)
         config.height = max(2, Int(bounds.height * scale) / 2 * 2)
@@ -2175,8 +2173,8 @@ private final class ReadingStream: NSObject, SCStreamOutput {
                 }
                 var properties: [CFString: Any] = [kVTCompressionPropertyKey_RealTime: true, kVTCompressionPropertyKey_AllowFrameReordering: false,
                     kVTCompressionPropertyKey_ProfileLevel: lowLatency && !PeerCapture.mediaTrack ? kVTProfileLevel_H264_ConstrainedHigh_AutoLevel : kVTProfileLevel_H264_Main_AutoLevel,
-                    kVTCompressionPropertyKey_ExpectedFrameRate: fps, kVTCompressionPropertyKey_AverageBitRate: fast ? (compactVideo ? 2_200_000 : 3_500_000) : mode == .original ? 16_000_000 : mode == .hd ? 8_000_000 : compactVideo ? 1_650_000 : PeerCapture.detailed ? 8_000_000 : 4_000_000]
-                if compactVideo && !fast { properties[kVTCompressionPropertyKey_DataRateLimits] = [300_000,1] }
+                    kVTCompressionPropertyKey_ExpectedFrameRate: fps, kVTCompressionPropertyKey_AverageBitRate: weakDirect ? 950_000 : fast ? (compactVideo ? 2_200_000 : 3_500_000) : mode == .original ? 16_000_000 : mode == .hd ? 8_000_000 : compactVideo ? 1_650_000 : PeerCapture.detailed ? 8_000_000 : 4_000_000]
+                if compactVideo && !fast { properties[kVTCompressionPropertyKey_DataRateLimits] = [weakDirect ? 190_000 : 300_000,1] }
                 guard VTSessionSetProperties(session, propertyDictionary: properties as CFDictionary) == noErr else {
                     VTCompressionSessionInvalidate(session)
                     return nil
@@ -2519,7 +2517,7 @@ private final class ReadingStream: NSObject, SCStreamOutput {
         if (mediaTrack && !detailed) || quality == .original || quality == .hd {
             let target:Int? = quality == .original ? 16_000_000 : quality == .hd ? 8_000_000 : nil
             budget = directBudget.rate(compact:compactVideo, refresh:PeerCapture.refreshVideo || oversized,
-                                       now:ProcessInfo.processInfo.systemUptime,manualRate:target,oversized:oversized)
+                                       now:ProcessInfo.processInfo.systemUptime,manualRate:target,oversized:oversized,weak:weakDirect)
         }
         if let codec, let rate = budget, appliedRate != rate {
             if VTSessionSetProperty(codec,key:kVTCompressionPropertyKey_AverageBitRate,value:NSNumber(value:rate)) == noErr {
