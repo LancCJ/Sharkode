@@ -1,5 +1,9 @@
 # 修改记录
 
+## 2026-12-19 · 中英文贡献指南
+
+- 感谢 [@FuzzyLogic112](https://github.com/FuzzyLogic112) 在 [#3](https://github.com/challmy/Sharkode/issues/3) 中指出两种语言的差异。中英文现已对齐问题反馈、PR 验证、许可和安全报告说明，并明确连接问题需附两端版本与网络类型。
+
 ## 2026-12-19 · 社区贡献者
 
 - README 新增中英文贡献者列表，链接到 BlanCat 的 Android 内置 Tailscale 实验分支（#2）和山川的协作模板（#57）。主线不包含内置 Tailscale。
