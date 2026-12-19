@@ -1,5 +1,15 @@
 # 修改记录
 
+## 2026-12-17 · Android 内置 Tailscale
+
+- Android 客户端在 Peer 内嵌 `tailscale.com/tsnet` 节点，设置页新增“内置 Tailscale”：支持 Auth Key 与浏览器登录、节点状态与地址显示、退出登录并清除节点状态；不创建系统 VPN。
+- 内置 Tailscale 连接后支持 Exit Node 选择与允许访问其局域网、接受子网路由并查看已学习网段、tailnet 设备列表、MagicDNS 名称查询；路由偏好保存在应用私有目录，相关能力仅作用于应用内嵌 socket。
+- 修复浏览器登录入口不会自动拉起浏览器的问题：生成登录链接后自动打开（“重新生成登录链接”同样自动打开），完成授权后自动回到连接状态。
+- 修复 MagicDNS 名称解析请求类型不合法导致 400 Bad Request: unknown DNS message type: TYPEAAAA 的问题，改用 LocalAPI 接受的 A / AAAA 查询。
+- 优化 MagicDNS 解析错误提示：不存在的名称显示“未找到该设备的 MagicDNS 记录”，查询失败或超时显示可读提示，不再在界面上暴露底层 LocalAPI 地址。
+- 修复 Android 真机启动问题：通过 `anet` 为 tsnet 注册系统网卡枚举（Android 11+ 限制应用使用标准库 `net.Interfaces` 的 netlink 读取），并将 tsnet 日志目录固定到应用私有状态目录，避免缺少可用缓存目录时 `logpolicy` panic。
+- 补充 Tailscale 及新增传递依赖的第三方许可声明，APK 内置 `Peer-NOTICES.txt`。
+
 ## 2026-12-17 · 完整双语 README
 
 - 将两份指南的内容放回首页，直接展示架构、首帧流程、快速开始、自建、源码地图和致谢。英文全文与各平台构建步骤可以在页内展开。
