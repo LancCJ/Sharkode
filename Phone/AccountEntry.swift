@@ -61,7 +61,7 @@ struct LoginOptions:View {
         lookup=Task { @MainActor in
             defer { lookup=nil }
             do {
-                let account=CloudAccount(host:CloudAccount.service,port:443,username:"",token:"")
+                let account=CloudAccount(host:CloudAccount.service,port:CloudAccount.servicePort,username:"",token:"")
                 _ = try await account.post("email/availability", data: JSONEncoder().encode(["method": "password"]), timeout:5)
                 try Task.checkCancellation()
                 email()
@@ -76,6 +76,11 @@ struct LoginOptions:View {
                     .background(Color(uiColor:.secondarySystemFill),in:RoundedRectangle(cornerRadius:12,style:.continuous))
                     .overlay(alignment:.trailing){if lookup != nil{ProgressView().controlSize(.small).padding(.trailing,14).accessibilityHidden(true)}}
             }.buttonStyle(LoginMethodPress(method:.email)).loginError($note).accessibilityLabel(locale.interfaceText("使用邮箱继续")).accessibilityIdentifier("continue-with-email")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(locale.interfaceText("Cloud 网关"))
+                    .font(.footnote.weight(.semibold))
+                CloudGatewayInlineEditor()
+            }
         }.onDisappear{lookup?.cancel()}
     }
 }
@@ -86,7 +91,7 @@ struct RenewLogin:View {
     var body:some View {
         if showEmail { EmailCredentials(done:done) }
         else { LoginOptions(apple:done,email:{showEmail=true})
-                .padding(24).presentationDetents([.height(196)]).presentationDragIndicator(.visible) }
+                .padding(24).presentationDetents([.height(360)]).presentationDragIndicator(.visible) }
     }
 }
 
@@ -233,13 +238,13 @@ struct EmailCredentials: View {
         if !finish && target == sentTo && cooldown > .now {return}
         sendingCode = !finish
         busy=true;note=""
-        let account=CloudAccount(host:CloudAccount.service,port:443,username:"",token:"")
+        let account=CloudAccount(host:CloudAccount.service,port:CloudAccount.servicePort,username:"",token:"")
         job=Task {
             defer{busy=false}
             do {
                 var user: CloudAccount
                 if mode == .login {
-                    user = try await CloudAccount.authenticate(server: account.host, username: target, password: password)
+                    user = try await CloudAccount.authenticate(server: account.serviceAuthority, username: target, password: password)
                     user.loginMethod = "email"
                 } else {
                     var payload=["email":target,"purpose":mode.rawValue,"language":locale.identifier]

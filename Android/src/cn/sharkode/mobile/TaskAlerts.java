@@ -175,7 +175,7 @@ public final class TaskAlerts extends Service {
     private void poll(String device){
         int backoff=1000;
         try{
-            JSONObject saved=Session.read(this);if(saved==null)return;HostClient host=new HostClient();host.restore(saved);
+            HostClient.setDefaultEndpoint(CloudEndpoint.get(this));JSONObject saved=Session.read(this);if(saved==null)return;HostClient host=new HostClient();host.setEndpoint(CloudEndpoint.get(this));host.restore(saved);
             String owner=saved.getString("email"),key="watch.seq."+device,installation=install(this);
             while(!stopped && available(this) && prefs(this).getStringSet(ACTIVE,Collections.emptySet()).contains(device)){
                 long epoch;

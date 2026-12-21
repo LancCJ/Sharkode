@@ -3,7 +3,15 @@ import Foundation
 
 // Pilot uses a separate, metered route without account or model credentials.
 enum SpeechGateway {
-  static let server = URL(string: "https://gateway.example.invalid")!
+  static var server: URL { URL(string: CloudGatewaySettings.endpoint.address)! }
+  static func server(for account: CloudAccount?) -> URL {
+    guard let account else { return server }
+    var parts = URLComponents()
+    parts.scheme = "https"
+    parts.host = account.serviceHost
+    parts.port = account.port == 443 ? nil : Int(account.port)
+    return parts.url ?? server
+  }
   static let client: URLSession = {
     let config = URLSessionConfiguration.ephemeral
     config.httpCookieStorage = nil
@@ -12,7 +20,7 @@ enum SpeechGateway {
     return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
   }()
   static func deviceToken(_ account: CloudAccount?) -> String? {
-    guard let account, account.serviceHost == server.host, account.port == 443,
+    guard let account,
       account.token.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil
     else { return nil }
     let parts = account.token.split(separator: ":", omittingEmptySubsequences: false)
@@ -23,8 +31,8 @@ enum SpeechGateway {
     else { return nil }
     return account.token
   }
-  static func validate(_ url: URL) throws {
-    if url == server { return }
+  @MainActor static func validate(_ url: URL) throws {
+    if url == server || url == server(for: Host.storedAccount()) { return }
     #if PILOT_TEST
       if url.host == "127.0.0.1" && url.scheme == "http" { return }
     #endif
@@ -164,7 +172,7 @@ struct SpeechTranscript {
     guard let endpoint = url.url else { throw LabError("语音地址无效。") }
     var request = URLRequest(url: endpoint, timeoutInterval: 12)
     if let deviceToken {
-      guard server == SpeechGateway.server else { throw LabError("语音地址无效。") }
+      guard server == SpeechGateway.server || server == SpeechGateway.server(for: Host.storedAccount()) else { throw LabError("语音地址无效。") }
       request.setValue("Bearer " + deviceToken, forHTTPHeaderField: "Authorization")
     }
     let (audio, sink) = AsyncThrowingStream<Data, Error>.makeStream(

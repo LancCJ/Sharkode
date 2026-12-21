@@ -465,6 +465,9 @@ func run() error {
 	if len(os.Args) == 2 && os.Args[1] == "pilot-speech" {
 		return runPilotSpeech()
 	}
+	if err := validatePublicURL(); err != nil {
+		return err
+	}
 	dir := os.Getenv("PULSE_STATE")
 	if dir == "" {
 		dir = "state"
@@ -493,6 +496,29 @@ func run() error {
 		}
 		defer f.Close()
 		return json.NewEncoder(f).Encode(c)
+	}
+	if len(os.Args) == 3 && os.Args[1] == "add-admin" {
+		name := os.Args[2]
+		if !nameOK.MatchString(name) {
+			return errors.New("invalid username")
+		}
+		raw, err := bufio.NewReader(io.LimitReader(os.Stdin, 1024)).ReadString('\n')
+		if err != nil && err != io.EOF {
+			return err
+		}
+		password := strings.TrimRight(raw, "\r\n")
+		if len(password) < 14 {
+			return errors.New("admin password must have at least 14 bytes")
+		}
+		c := credential{Salt: random(16), RegisteredAt: time.Now().Unix()}
+		c.Hash = derive(password, c.Salt)
+		path := filepath.Join(dir, "console-auth.json")
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		return json.NewEncoder(f).Encode(adminCredential{Username: name, credential: c})
 	}
 	path := filepath.Join(dir, "session-key")
 	signing, err := os.ReadFile(path)

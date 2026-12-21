@@ -144,7 +144,7 @@ final class VoiceDock {
         if(sending||recorder!=null||!slot.equals(slot())||!app.allowVoice())return;
         app.speaker.stop();
         String original=draft,owner=slot;long id=++capture;
-        recorder=new LiveVoice((text,done,error)->{
+        recorder=new LiveVoice(app,(text,done,error)->{
             if(capture!=id||!owner.equals(slot()))return;
             if(error){app.note(text);}
             else if(!text.isEmpty()){

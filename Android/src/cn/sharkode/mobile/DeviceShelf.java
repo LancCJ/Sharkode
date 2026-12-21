@@ -97,9 +97,9 @@ final class DeviceShelf {
         LinearLayout pairing=sheet.group();
         app.rowIcon(sheet.action(pairing,"扫描二维码",0xff171719,()->{sheet.dismiss();app.scanPair();}),"scan",0xff171719);
         app.rowIcon(sheet.action(pairing,"粘贴配对链接",0xff171719,()->{sheet.dismiss();app.manualPair();}),"laptop",0xff171719);
-        TextView site=sheet.action(sheet.group(),"先在电脑安装 Sharkode\ngateway.example.invalid",0xff252527,()->{
+        TextView site=sheet.action(sheet.group(),"先在电脑安装 Sharkode\n"+CloudEndpoint.get(app).replaceFirst("^https://",""),0xff252527,()->{
             android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND)
-                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,"https://gateway.example.invalid");
+                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,CloudEndpoint.get(app));
             app.startActivity(android.content.Intent.createChooser(send,"分享电脑端下载地址"));
         });
         site.setTextSize(14);app.rowIcon(site,"monitor",0xff626265);

@@ -262,7 +262,7 @@ final class PhoneModel: ObservableObject {
         let current = revision
         #if canImport(SharkPeer)
         if let device=pairing.device, let account=try? CloudTransport.account(pairing) {
-            WindowPreviewOffer.prepare(device:device,server:account.serviceHost)
+            WindowPreviewOffer.prepare(device:device,server:account.serviceAuthority)
         }
         #endif
         if saved[1] == Self.desktop.id, let state = try? await CloudTransport.exchange(.status,pairing:pairing),
@@ -343,7 +343,7 @@ final class PhoneModel: ObservableObject {
         #if canImport(SharkPeer)
         if !WindowVideoRoute.canReuse(pairing), host?.mediaPush != false, host?.supportsPeer != false, host?.supportsVideo != false,
            let device=pairing.device, let account=try? CloudTransport.account(pairing) {
-            WindowPreviewOffer.prepare(device:device,server:account.serviceHost)
+            WindowPreviewOffer.prepare(device:device,server:account.serviceAuthority)
         }
         #endif
     }

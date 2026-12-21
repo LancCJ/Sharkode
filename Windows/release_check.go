@@ -43,7 +43,7 @@ func publishedRelease(w http.ResponseWriter, r *http.Request) {
 func checkRelease(parent context.Context) (desktopRelease, int) {
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
-	const site = productionServer
+	site := configuredCloudEndpoint()
 	req, _ := http.NewRequestWithContext(ctx, "GET", site+"/release.js", nil)
 	res, e := http.DefaultClient.Do(req)
 	if e != nil {

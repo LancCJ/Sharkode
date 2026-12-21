@@ -2381,7 +2381,7 @@ private struct PhoneAnnouncementBanner: ViewModifier {
         .task(id:phase){
             guard phase == .active else{return}
             while !Task.isCancelled {
-                if let url=URL(string:"https://"+SharkodeService.activeHost+"/v1/announcements/ios"){
+                if let url=URL(string:CloudGatewaySettings.endpoint.address+"/v1/announcements/ios"){
                     var req=URLRequest(url:url);req.timeoutInterval=8;req.cachePolicy = .reloadIgnoringLocalCacheData
                     if let (data,res)=try? await URLSession.shared.data(for:req),!Task.isCancelled {
                         switch (res as? HTTPURLResponse)?.statusCode {

@@ -225,7 +225,7 @@ public class Main extends Activity {
             view.remove();
             BrandArrival.show(this);
         });
-        try{JSONObject saved=Session.read(this);if(saved!=null){host.restore(saved);devices.restore(saved);email=saved.getString("email");lastWindowName=saved.optString("windowName");windowsHost=saved.optBoolean("windowsHost");computer=saved.optString("computer");target=saved.optString("target","desktop");paired=!saved.optString("device").isEmpty();}}catch(Exception ignored){}layout();notificationRoute(getIntent());if(intro&&Build.VERSION.SDK_INT<31)BrandArrival.show(this);}
+        try{String endpoint=CloudEndpoint.get(this);HostClient.setDefaultEndpoint(endpoint);host.setEndpoint(endpoint);JSONObject saved=Session.read(this);if(saved!=null){host.restore(saved);devices.restore(saved);email=saved.getString("email");lastWindowName=saved.optString("windowName");windowsHost=saved.optBoolean("windowsHost");computer=saved.optString("computer");target=saved.optString("target","desktop");paired=!saved.optString("device").isEmpty();}}catch(Exception ignored){}layout();notificationRoute(getIntent());if(intro&&Build.VERSION.SDK_INT<31)BrandArrival.show(this);}
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(!focused)sky.stop();
@@ -332,6 +332,7 @@ public class Main extends Activity {
         settingsIcon(sheet.action(categories,"用户偏好",0xff171719,this::userPreferences),"gear");
         settingsIcon(sheet.action(categories,"连接与画质",0xff171719,this::connectionPreferences),"network");
         settingsIcon(sheet.action(categories,"通知与语音",0xff171719,this::noticePreferences),"voice_wave");
+        settingsIcon(sheet.action(categories,"Cloud 网关",0xff171719,this::editCloudGateway),"network");
         LinearLayout legal=sheet.group();
         settingsIcon(sheet.action(legal,"隐私政策",0xff171719,()->visit("privacy")),"privacy");
         settingsIcon(sheet.action(legal,"支持与联系",0xff171719,()->visit("support")),"support");
@@ -433,7 +434,24 @@ public class Main extends Activity {
         sheet.action(sheet.group(),"锁屏与任务提醒",0xff171719,()->AlertCheck.show(this));
         sheet.show();
     }
-    private void visit(String page){startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://gateway.example.invalid/"+page+"/")));}
+    private void visit(String page){startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(CloudEndpoint.get(this)+"/"+page+"/")));}
+    void editCloudGateway(){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        input.setText(CloudEndpoint.get(this));input.setSelectAllOnFocus(true);input.setHint("https://cloud.example.com");
+        int pad=dp(20);input.setPadding(pad,dp(12),pad,dp(12));
+        new AlertDialog.Builder(this).setTitle("Cloud 网关地址")
+            .setMessage("保存后切换此客户端的默认网关。当前会话保留原网关；扫描配对码时须先填写码内地址。")
+            .setView(input)
+            .setNegativeButton("取消",null)
+            .setPositiveButton("保存",(dialog,which)->{
+                try{
+                    String endpoint=CloudEndpoint.save(this,input.getText().toString());HostClient.setDefaultEndpoint(endpoint);
+                    if(email.isEmpty()&&!paired){host.setEndpoint(endpoint);recreate();}
+                    else {save();Toast.makeText(this,"已保存；当前账号继续使用原网关。",Toast.LENGTH_LONG).show();}
+                }
+                catch(IllegalArgumentException invalid){new AlertDialog.Builder(this).setMessage(invalid.getMessage()).setPositiveButton("好",null).show();}
+            }).show();
+    }
     void haptic(View v,int kind){if(getPreferences(0).getBoolean("stationHaptics",true))v.performHapticFeedback(kind);}
     private void chooseConnection(TextView row){
         StationSheet picker=new StationSheet(this,"连接方式");
@@ -480,7 +498,7 @@ public class Main extends Activity {
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         bar.addView(image,new LinearLayout.LayoutParams(dp(width),dp(height)));
     }
-    boolean save(){try{JSONObject state=host.session(email,computer,target).put("windowName",targetName()).put("windowsHost",windowsHost);devices.remember(state);Session.save(this,state.put("computers",devices.all()));return true;}catch(Exception e){note("无法保存本机登录状态");return false;}}
+    boolean save(){try{JSONObject state=host.session(email,computer,target).put("windowName",targetName()).put("windowsHost",windowsHost).put("cloudEndpoint",host.endpoint());devices.remember(state);Session.save(this,state.put("computers",devices.all()));return true;}catch(Exception e){note("无法保存本机登录状态");return false;}}
     boolean watching(){return paired&&!target.isEmpty();}
     String targetName(){if(target.isEmpty())return "选择窗口";for(int i=0;i<windows.length();i++){JSONObject o=windows.optJSONObject(i);if(target.equals(o.optString("id")))return o.optString("app");}return target.equals("desktop")?"整块主屏幕":lastWindowName.isEmpty()?"工作窗口":lastWindowName;}
     void dock(){stage.balloon(null);lower.removeAllViews();if(email.isEmpty()){AccountEntry.mount(this,lower);return;}
@@ -600,6 +618,7 @@ public class Main extends Activity {
         pairing=true;
         HostClient previous=host,candidate=new HostClient();
         String token=previous.voiceToken();
+        if(!token.isEmpty()&&!previous.endpoint().equals(candidate.endpoint())){pairing=false;note("当前账号登录在另一个网关，请先退出并在新网关登录。");return;}
         note("正在验证绑定码…");
         network.execute(()->{
             try{

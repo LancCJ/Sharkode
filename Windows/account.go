@@ -212,7 +212,7 @@ func (p profile) work(ctx context.Context, h *host, peer *peerSession, report fu
 }
 func deviceInvitation(ctx context.Context, display func(url.URL), bind func(*profile) error) error {
 	for ctx.Err() == nil {
-		p := profile{Server: productionServer, Device: uuid(), Key: make([]byte, 32)}
+		p := profile{Server: configuredCloudEndpoint(), Device: uuid(), Key: make([]byte, 32)}
 		if _, err := rand.Read(p.Key); err != nil {
 			return err
 		}

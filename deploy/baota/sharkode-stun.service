@@ -1,0 +1,22 @@
+[Unit]
+Description=Sharkode STUN responder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sharkode-cloud
+Group=sharkode-cloud
+EnvironmentFile=/etc/sharkode-cloud/cloud.env
+ExecStart=/opt/sharkode-cloud/bin/sharkode-stun
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target

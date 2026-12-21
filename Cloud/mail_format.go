@@ -65,8 +65,9 @@ func previewNewsletter(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	m := letter{Lang: "zh-CN", Title: d.Title, Body: d.Body, Unsubscribe: siteURL + "/v1/newsletter/unsubscribe", Leave: "退订"}
-	html, err := m.render(strings.TrimPrefix(siteURL, "https://"))
+	site := configuredPublicURL()
+	m := letter{Lang: "zh-CN", Title: d.Title, Body: d.Body, Unsubscribe: site + "/v1/newsletter/unsubscribe", Leave: "退订"}
+	html, err := m.render(strings.TrimPrefix(site, "https://"))
 	if err != nil {
 		w.WriteHeader(500)
 		return

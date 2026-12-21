@@ -10,13 +10,14 @@ final class LiveVoice {
     interface Listener{void update(String text,boolean done,boolean error);}
     private static final OkHttpClient HTTP=new OkHttpClient();
     private final Handler main=new Handler(Looper.getMainLooper());
+    private final Main app;
     private final Listener listener;
     private volatile boolean released,cancelled;
     private WebSocket socket;
     volatile float level;
-    LiveVoice(Listener listener){this.listener=listener;}
+    LiveVoice(Main app,Listener listener){this.app=app;this.listener=listener;}
     void start(String token){
-        Request r=new Request.Builder().url("wss://gateway.example.invalid/v1/speech/live").header("Authorization","Bearer "+token).build();
+        Request r=new Request.Builder().url(app.host.endpoint().replaceFirst("^https://","wss://")+"/v1/speech/live").header("Authorization","Bearer "+token).build();
         socket=HTTP.newWebSocket(r,new WebSocketListener(){
             public void onOpen(WebSocket ws,Response response){new Thread(()->record(ws),"sharkode-mic").start();}
             public void onMessage(WebSocket ws,String message){try{

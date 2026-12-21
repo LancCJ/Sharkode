@@ -206,7 +206,7 @@ func localPanel(cloud *profile, h *host) (string, error) {
 			return
 		}
 		mu.Lock()
-		endpoint := productionServer
+		endpoint := configuredCloudEndpoint()
 		if cloud != nil {
 			endpoint = cloud.endpoint()
 		}
@@ -263,7 +263,7 @@ func localPanel(cloud *profile, h *host) (string, error) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 		defer cancel()
-		req, _ := http.NewRequestWithContext(ctx, "GET", productionServer+"/v1/updates/windows", nil)
+		req, _ := http.NewRequestWithContext(ctx, "GET", configuredCloudEndpoint()+"/v1/updates/windows", nil)
 		res, e := http.DefaultClient.Do(req)
 		if e != nil {
 			w.WriteHeader(502)
@@ -319,14 +319,22 @@ func localPanel(cloud *profile, h *host) (string, error) {
 				return
 			}
 			switch r.PostFormValue("action") {
+			case "cloud-gateway":
+				if err := saveCloudEndpoint(r.PostFormValue("cloudEndpoint")); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				http.Redirect(w, r, path+"?page=settings", http.StatusSeeOther)
+				return
 			case "open-update":
-				target := productionServer + "/#downloads"
+				endpoint := configuredCloudEndpoint()
+				target := endpoint + "/#downloads"
 				if packagedForUpdates() {
 					arch := "x64"
 					if runtime.GOARCH == "arm64" {
 						arch = "arm64"
 					}
-					target = productionServer + "/downloads/windows/" + arch + ".appinstaller"
+					target = endpoint + "/downloads/windows/" + arch + ".appinstaller"
 				}
 				cmd := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", target)
 				if err := cmd.Start(); err != nil {
@@ -611,6 +619,7 @@ func localPanel(cloud *profile, h *host) (string, error) {
 			View                                                                         string
 			Card                                                                         *card
 			Mark, Wordmark, User, Ocean, Script, Error, Computer, CodeID, Wake           string
+			CloudEndpoint                                                                string
 			Revision                                                                     int
 			Privacy                                                                      privacySettings
 			ExitKeys                                                                     []string
@@ -618,7 +627,7 @@ func localPanel(cloud *profile, h *host) (string, error) {
 			Version                                                                      string
 			Lid                                                                          string
 		}{
-			panelText(language, label), tone, language, panelLanguages, view, selected, base64.StdEncoding.EncodeToString(brandMark), base64.StdEncoding.EncodeToString(wordmark), user, path + "/ocean", path + "/watch.js", problem, h.name, codeID, wakeMode, revision, h.privacySettings(), privacyExitKeys, temporaryMapping, initialMapping, allowed, animation, keepRunning, view == "settings" && autoStartEnabled(), localReleaseLabel(), activeLidLabel(view),
+			panelText(language, label), tone, language, panelLanguages, view, selected, base64.StdEncoding.EncodeToString(brandMark), base64.StdEncoding.EncodeToString(wordmark), user, path + "/ocean", path + "/watch.js", problem, h.name, codeID, wakeMode, configuredCloudEndpoint(), revision, h.privacySettings(), privacyExitKeys, temporaryMapping, initialMapping, allowed, animation, keepRunning, view == "settings" && autoStartEnabled(), localReleaseLabel(), activeLidLabel(view),
 		})
 		if err != nil {
 			http.Error(w, "无法显示 Sharkode 界面，请关闭并重新打开应用。", 500)

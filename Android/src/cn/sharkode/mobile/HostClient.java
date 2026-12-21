@@ -15,27 +15,29 @@ import javax.crypto.spec.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 final class HostClient {
+    private static volatile String defaultEndpoint=CloudEndpoint.DEFAULT;
     static final class InvalidCode extends IOException{
         InvalidCode(){super("验证码错误或已过期，请重新输入或获取新验证码");}
     }
     private static final class SignalClock {
+        final String endpoint;
         final long epoch, tick;
-        SignalClock(long date){epoch=date;tick=android.os.SystemClock.elapsedRealtime();}
+        SignalClock(String endpoint,long date){this.endpoint=endpoint;epoch=date;tick=android.os.SystemClock.elapsedRealtime();}
         long now(){return epoch+(android.os.SystemClock.elapsedRealtime()-tick);}
     }
     private static volatile SignalClock clock;
-    private static double signalNow(){
+    private static double signalNow(String endpoint){
         SignalClock sample=clock;
-        if(sample==null || android.os.SystemClock.elapsedRealtime()-sample.tick>=300000){
+        if(sample==null || !sample.endpoint.equals(endpoint) || android.os.SystemClock.elapsedRealtime()-sample.tick>=300000){
             HttpURLConnection health=null;
             try{
-                health=(HttpURLConnection)new URL("https://gateway.example.invalid/health").openConnection();
+                health=(HttpURLConnection)new URL(endpoint+"/health").openConnection();
                 health.setInstanceFollowRedirects(false);
                 health.setUseCaches(false);
                 health.setConnectTimeout(1500);
                 health.setReadTimeout(1500);
                 if(health.getResponseCode()==204 && health.getDate()>0){
-                    sample=new SignalClock(health.getDate());
+                    sample=new SignalClock(endpoint,health.getDate());
                     clock=sample;
                 }
             }catch(IOException ignored){}finally{if(health!=null)health.disconnect();}
@@ -44,6 +46,7 @@ final class HostClient {
     }
     static volatile String routeClient="";
     private String token="", device="";
+    private volatile String endpoint=defaultEndpoint;
     private byte[] secret;
     volatile peer.Link rpcLink;
     static final class RelayDenied extends IOException {
@@ -59,15 +62,18 @@ final class HostClient {
     }
     static final class Rejected extends IOException { Rejected(String message){super(message);} }
     String deviceId(){return device;}
+    String endpoint(){return endpoint;}
+    void setEndpoint(String value){endpoint=CloudEndpoint.normalize(value);}
+    static void setDefaultEndpoint(String value){defaultEndpoint=CloudEndpoint.normalize(value);}
     String voiceToken(){return token;}
     JSONObject session(String email,String computer,String target)throws Exception {
         return new JSONObject().put("email",email).put("computer",computer).put("target",target).put("token",token).put("device",device).put("secret",secret==null?"":Base64.encodeToString(secret,2));
     }
-    void restore(JSONObject state)throws Exception {token=state.getString("token");device=state.optString("device");secret=device.isEmpty()?null:Base64.decode(state.getString("secret"),0);}
+    void restore(JSONObject state)throws Exception {if(state.has("cloudEndpoint"))setEndpoint(state.getString("cloudEndpoint"));token=state.getString("token");device=state.optString("device");secret=device.isEmpty()?null:Base64.decode(state.getString("secret"),0);}
     JSONObject post(String path,JSONObject body)throws Exception{return post(path,body,false);}
     private JSONObject post(String path,JSONObject body,boolean file)throws Exception{return post(path,body,file,null,null,null,false,false);}
     private JSONObject post(String path,JSONObject body,boolean file,String route,PreviewRequest preview,String pictureKind,boolean renew,boolean candidates)throws Exception{
-        HttpURLConnection c=(HttpURLConnection)new URL("https://gateway.example.invalid/v1/"+path).openConnection();
+        HttpURLConnection c=(HttpURLConnection)new URL(endpoint+"/v1/"+path).openConnection();
         try{
             if(preview!=null)preview.attach(c);
             // Only the authenticated lease uses the direct metering lane.
@@ -85,7 +91,7 @@ final class HostClient {
             if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);
             try(OutputStream o=c.getOutputStream()){o.write(body.toString().getBytes(UTF_8));}
             int status=c.getResponseCode();
-            if(status/100==2 && c.getDate()>0)clock=new SignalClock(c.getDate());
+            if(status/100==2 && c.getDate()>0)clock=new SignalClock(endpoint,c.getDate());
             if(status/100!=2&&("email/finish".equals(path)||"email/code".equals(path))){
                 String reason=null;
                 if(c.getErrorStream()!=null){
@@ -123,6 +129,11 @@ final class HostClient {
         if(op.equals("pair")){
             Uri u=Uri.parse(data.getString("link").trim());
             if(!"sharkode".equals(u.getScheme())&&!"pulselink".equals(u.getScheme()))throw new IOException("请粘贴电脑端的配对链接");
+            String pairHost=u.getHost();if(pairHost==null||pairHost.isEmpty())throw new IOException("配对链接没有网关地址");
+            if(pairHost.startsWith("[")&&pairHost.endsWith("]"))pairHost=pairHost.substring(1,pairHost.length()-1);
+            int pairPort=u.getPort()<0?443:u.getPort();String pairAuthority=pairHost.indexOf(':')>=0?"["+pairHost+"]":pairHost;
+            String pairEndpoint=CloudEndpoint.normalize("https://"+pairAuthority+(pairPort==443?"":":"+pairPort));
+            if(!endpoint.equals(pairEndpoint))throw new IOException("配对码使用的网关与当前设置不同，请先在 Cloud 网关中填写电脑端地址。");
             String target=UUID.fromString(u.getQueryParameter("device")).toString();
             byte[] key=Base64.decode(u.getFragment(),0);if(key.length!=32)throw new IOException("配对链接不完整");
             String claim=u.getQueryParameter("claim");
@@ -153,7 +164,7 @@ final class HostClient {
         SecretKeySpec key=new SecretKeySpec(secret,"AES");
         cipher.init(Cipher.ENCRYPT_MODE,key);
         cipher.updateAAD((device+"/"+id+"/call").getBytes(UTF_8));
-        JSONObject call=new JSONObject().put("request",data).put("expires",signalNow()+15);
+        JSONObject call=new JSONObject().put("request",data).put("expires",signalNow(endpoint)+15);
         if(data.has("stillDigest"))call.put("stillDigest",data.remove("stillDigest"));
         if(data.has("videoWindow")){
             call.put("relayAfter",data.remove("relayAfter"));

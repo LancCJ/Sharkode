@@ -107,8 +107,14 @@ struct CloudAccount: Codable {
         return [system,info?["CFBundleShortVersionString"] as? String ?? "0",info?["CFBundleVersion"] as? String ?? "0"].joined(separator:"/")
     }()
     static let storage = "login"
-    static let service = SharkodeService.activeHost
+    static var service: String { CloudGatewaySettings.endpoint.host }
+    static var servicePort: UInt16 { CloudGatewaySettings.endpoint.port }
     var serviceHost: String { SharkodeService.host(host, port: port) }
+    var serviceAuthority: String {
+        let host = serviceHost
+        let authorityHost = host.contains(":") && !host.hasPrefix("[") ? "[" + host + "]" : host
+        return authorityHost + ":" + String(port)
+    }
     static let client = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
 
     private var clockKey:String { "\(serviceHost):\(port)" }
@@ -544,7 +550,7 @@ enum CloudDevice {
                         #endif
                         s.backgroundHold=true
                         s.independentInput=true;s.peerPointer=true;s.deltaVideo=true; s.directRPC=true;s.companionPreview=true
-                        s.peerAnswer = try await peer.answer(id,offer,server:account.serviceHost) { req in
+                        s.peerAnswer = try await peer.answer(id,offer,server:account.serviceAuthority) { req in
                             do { return try await execute(req) }
                             catch { return .rejected("未能确认执行结果，请查看电脑后再试。") }
                         };reply = .state(s) }

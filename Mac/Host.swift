@@ -82,7 +82,7 @@ final class Host: ObservableObject {
         guard authorized() else { bindingNote = HostAccess.explanation; return }
         binding = true
         binder = Task {
-            let service = CloudAccount(host: account?.serviceHost ?? CloudAccount.service, port: account?.port ?? 443, username: "", token: "")
+            let service = CloudAccount(host: account?.serviceHost ?? CloudAccount.service, port: account?.port ?? CloudAccount.servicePort, username: "", token: "")
             do {
                 while !Task.isCancelled {
                     guard authorized() else { throw LinkError(HostAccess.explanation) }

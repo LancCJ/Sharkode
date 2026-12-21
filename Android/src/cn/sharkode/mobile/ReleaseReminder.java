@@ -85,7 +85,8 @@ final class ReleaseReminder {
     private JSONObject fetch(){
         HttpURLConnection c=null;
         try{
-            c=(HttpURLConnection)new URL("https://gateway.example.invalid/v1/updates/android").openConnection();
+            String endpoint=CloudEndpoint.get(owner);
+            c=(HttpURLConnection)new URL(endpoint+"/v1/updates/android").openConnection();
             c.setUseCaches(false);c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(5000);c.setReadTimeout(5000);
             int status=c.getResponseCode();
@@ -99,7 +100,13 @@ final class ReleaseReminder {
                     out.write(buf,0,n);
                 }
                 JSONObject msg=new JSONObject(out.toString("UTF-8"));
-                if(msg.getInt("build")<1||msg.getInt("build")>99999999||msg.optInt("minimumBuild")>msg.getInt("build")||!msg.getString("downloadURL").matches("https://(download\\.)?gateway\\.example\\.invalid/downloads/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-][a-zA-Z0-9._-]*\\.apk"))return null;
+                java.net.URI base=java.net.URI.create(endpoint),uri=java.net.URI.create(msg.getString("downloadURL"));
+                String expected=base.getHost(),actual=uri.getHost();
+                boolean sameHost=expected!=null&&expected.equalsIgnoreCase(actual);
+                boolean downloadHost=expected!=null&&actual!=null&&actual.equalsIgnoreCase("download."+expected);
+                int basePort=base.getPort()<0?443:base.getPort(),downloadPort=uri.getPort()<0?443:uri.getPort();
+                boolean portMatches=sameHost&&basePort==downloadPort||downloadHost&&downloadPort==443;
+                if(msg.getInt("build")<1||msg.getInt("build")>99999999||msg.optInt("minimumBuild")>msg.getInt("build")||!"https".equalsIgnoreCase(uri.getScheme())||!portMatches||uri.getRawUserInfo()!=null||uri.getRawQuery()!=null||uri.getRawFragment()!=null||!uri.getRawPath().matches("/downloads/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-][a-zA-Z0-9._-]*\\.apk"))return null;
                 return msg;
             }
         }catch(Exception ignored){return null;}

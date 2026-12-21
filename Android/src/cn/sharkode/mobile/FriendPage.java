@@ -86,13 +86,13 @@ final class FriendPage {
         bg.setCornerRadius(app.dp(24));card.setBackground(bg);
         line(card,"Sharkode",18).setTextColor(Color.WHITE);
         TextView tag=line(card,code,32);tag.setTypeface(Typeface.MONOSPACE);tag.setLetterSpacing(.12f);tag.setTextColor(Color.WHITE);
-        line(card,"好友邀请码                         gateway.example.invalid",13).setTextColor(Color.WHITE);
+        line(card,"好友邀请码                         "+CloudEndpoint.get(app).replaceFirst("^https://",""),13).setTextColor(Color.WHITE);
         LinearLayout actions=page.group();
         page.action(actions,"复制邀请码",Color.BLACK,()->{
             app.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Sharkode",code));
             Toast.makeText(app,"已复制",Toast.LENGTH_SHORT).show();
         });
-        page.action(actions,"分享给好友",Color.BLACK,()->app.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"一起用 Sharkode 远程操作电脑。邀请码 "+code+"  https://gateway.example.invalid/invite/#"+code),"邀请好友")));
+        page.action(actions,"分享给好友",Color.BLACK,()->app.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"一起用 Sharkode 远程操作电脑。邀请码 "+code+"  "+CloudEndpoint.get(app)+"/invite/#"+code),"邀请好友")));
         page.action(actions,"保存邀请海报",Color.BLACK,()->{
             if(card.getWidth()==0||card.getHeight()==0)return;
             float scale=984f/card.getWidth();

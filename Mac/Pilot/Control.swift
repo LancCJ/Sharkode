@@ -278,6 +278,7 @@ import SwiftUI
   let pad = Pad()
   let mic = Dictation()
   private var speechDeviceToken: String?
+  private var speechServer: URL { SpeechGateway.server(for: Host.storedAccount()) }
   @Published private(set) var speechBound = false
   func syncSpeechBinding(_ account: CloudAccount?) {
     let token = SpeechGateway.deviceToken(account)
@@ -752,7 +753,7 @@ import SwiftUI
     let id = epoch
     Task {
       if self.epoch == id {
-        await self.mic.start(cloud: self.cloudListening, deviceToken: self.speechDeviceToken)
+        await self.mic.start(cloud: self.cloudListening, deviceToken: self.speechDeviceToken, server: self.speechServer)
       }
     }
   }

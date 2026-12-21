@@ -219,7 +219,7 @@ private struct OpeningPicture {
         deadline=Date().addingTimeInterval(15); return true
     }
     func answer(_ id:UUID,_ offer:String,server:String,handle:@escaping @MainActor(Request) async -> Reply) async throws -> String {
-        guard id != session,id != pending?.id,id != parked?.ticket,let p=PeerNewAnswerLink("stun:"+server+":443",offer,nil) else { throw LinkError("ICE unavailable") }
+        guard id != session,id != pending?.id,id != parked?.ticket,let p=PeerNewAnswerLink("stun:"+server,offer,nil) else { throw LinkError("ICE unavailable") }
         dropPending()
         pending=(id,p,Date().addingTimeInterval(15))
         do {
@@ -449,7 +449,7 @@ private struct OpeningPicture {
     private let preference = ConnectionPreference.selected
 
     init(device:UUID,server:String,interface:String,video:Bool,thorough:Bool=false) throws {
-        let stun="stun:"+server+":443"
+        let stun="stun:"+server
         var scope=interface
         #if os(iOS)
         if scope.isEmpty && !thorough && preference != .tailscale {
@@ -957,7 +957,7 @@ struct DirectVideoReader {
             canVideo=status.supportsVideo==true
         }
         let trickle=allowTrickle || route?.backup?.trickle==true
-        let warm = mediaPush && retry==0 && iface.isEmpty ? WindowPreviewOffer.take(device:device,server:account.serviceHost) : nil
+        let warm = mediaPush && retry==0 && iface.isEmpty ? WindowPreviewOffer.take(device:device,server:account.serviceAuthority) : nil
         #if os(iOS)
         // A speculative standby can fail while the original peer keeps
         // displaying video. Count a reconnect only when it takes over.
@@ -971,7 +971,7 @@ struct DirectVideoReader {
             }
         }
         #endif
-        var prepared = try warm ?? WindowPreviewOffer(device:device,server:account.serviceHost,interface:iface,video:mediaPush,thorough:retry>0)
+        var prepared = try warm ?? WindowPreviewOffer(device:device,server:account.serviceAuthority,interface:iface,video:mediaPush,thorough:retry>0)
         defer {prepared.close()}
         let offer:String
         do {offer=try await prepared.localOffer(trickle:trickle)}
@@ -979,7 +979,7 @@ struct DirectVideoReader {
             try Task.checkCancellation()
             guard warm != nil else {throw error}
             prepared.close()
-            prepared=try WindowPreviewOffer(device:device,server:account.serviceHost,interface:iface,video:mediaPush,thorough:retry>0)
+            prepared=try WindowPreviewOffer(device:device,server:account.serviceAuthority,interface:iface,video:mediaPush,thorough:retry>0)
             offer=try await prepared.localOffer(trickle:trickle)
         }
         let p=prepared.peer
@@ -1543,7 +1543,7 @@ enum RoutedPreview {
                     if let knownHost,knownHost.supportsPeer != nil {host=knownHost}
                     else {
                         if let device = p.device, !WindowVideoRoute.canReuse(p) {
-                            WindowPreviewOffer.prepare(device: device, server: p.serviceHost)
+                            WindowPreviewOffer.prepare(device: device, server: p.serviceAuthority)
                         }
                         host=try await CloudTransport.exchange(.status,pairing:p)
                     }

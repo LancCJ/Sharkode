@@ -94,7 +94,7 @@ private final class SpeechFeed: @unchecked Sendable {
   private var rotation: Task<Void, Never>?
   private var failures = 0
   var available: Bool { recognizer?.supportsOnDeviceRecognition == true }
-  func start(cloud enabled: Bool = false, deviceToken: String? = nil) async {
+  func start(cloud enabled: Bool = false, deviceToken: String? = nil, server: URL = SpeechGateway.server) async {
     stop()
     listening = true
     let id = token
@@ -121,7 +121,7 @@ private final class SpeechFeed: @unchecked Sendable {
       useCloud = true
       do {
         let pcm = try cloud.start(
-          format: format, deviceToken: deviceToken,
+          format: format, deviceToken: deviceToken, server: server,
           began: { [weak self] in
             if let self, self.token == id, self.listening { self.onClipStarted?() }
           },

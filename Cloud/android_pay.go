@@ -194,7 +194,7 @@ func (g *gateway) androidCheckout(w http.ResponseWriter, r *http.Request, u, op 
 		signed, e := m.client.TradeAppPay(alipay.TradeAppPay{Trade: alipay.Trade{
 			Subject: "Sharkode 永久 Pro", OutTradeNo: o.ID, TotalAmount: o.Amount, SellerId: m.seller, ProductCode: "QUICK_MSECURITY_PAY",
 			TimeExpire: time.Unix(o.Expires, 0).In(time.FixedZone("CST", 8*3600)).Format("2006-01-02 15:04:05"),
-			NotifyURL:  "https://gateway.example.invalid/v1/alipay/notify"}})
+			NotifyURL:  configuredPublicURL() + "/v1/alipay/notify"}})
 		if e != nil {
 			w.WriteHeader(502)
 			return

@@ -37,7 +37,7 @@ body:has(.preferences) .sea{opacity:.13}
 .preference{display:flex;min-height:47px;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 0;overflow-wrap:anywhere}
 .preference+.preference{border-top:1px solid #24221f1c}
 .preference label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;min-width:0}
-.preference select{width:clamp(118px,32vw,156px);max-width:65%;padding:5px 6px;border-radius:8px;background:#fff;cursor:pointer}
+.preference select{width:clamp(118px,32vw,156px);max-width:65%;padding:5px 6px;border-radius:8px;background:#fff;cursor:pointer}.preference input[type=text]{width:min(100%,310px);min-width:0;padding:7px 9px;border:1px solid #24221f33;border-radius:8px;background:#fff}
 .preference button{padding:5px 12px;border-radius:8px;font-size:13px}
 .preference button:disabled,.preference select:disabled{opacity:.55;cursor:default}
 .preference .access{font:inherit;min-height:32px;margin:0;padding:0;gap:14px;text-align:left}
@@ -118,6 +118,10 @@ body:has(.preferences) .sea{opacity:.13}
 </div>
 </section>
 <section class="account">
+<h2>{{tr $.Language "Cloud 网关"}}</h2>
+<div class="preference-group">
+<form method="post" class="preference"><label><span class="setting-label">{{tr $.Language "网关 HTTPS 地址"}}</span><input type="text" name="cloudEndpoint" value="{{.CloudEndpoint}}" autocomplete="url" spellcheck="false" placeholder="https://cloud.example.com"></label><button name="action" value="cloud-gateway">{{tr $.Language "保存"}}</button><p>{{tr $.Language "新绑定使用此地址；当前绑定仍连接原网关，解除绑定后重新绑定即可迁移。"}}</p></form>
+</div>
 <h2>{{tr $.Language "当前账号"}}</h2>
 <div class="preference-group">
 {{if .User}}

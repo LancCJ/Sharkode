@@ -93,7 +93,7 @@ struct ReleaseReminder: ViewModifier {
     private let destination = "https://apps.apple.com/app/id0000000000"
     #else
     private let platform = "macos"
-    private let destination = "https://gateway.example.invalid/"
+    private var destination: String { CloudGatewaySettings.endpoint.address + "/" }
     #endif
     func body(content:Content)->some View {
         Group {
@@ -131,7 +131,7 @@ struct ReleaseReminder: ViewModifier {
         #endif
     }
     @MainActor private func check() async {
-        guard !checking, let url=URL(string:"https://"+SharkodeService.activeHost+"/v1/updates/"+platform) else{return}
+        guard !checking, let url=URL(string:CloudGatewaySettings.endpoint.address+"/v1/updates/"+platform) else{return}
         checking=true
         defer { checking=false }
         var req=URLRequest(url:url); req.timeoutInterval=8; req.cachePolicy = .reloadIgnoringLocalCacheData

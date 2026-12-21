@@ -504,6 +504,9 @@ struct HostView: View {
     #endif
 
     @ViewBuilder private var accountSettings: some View {
+        settingsGroup("Cloud 网关") {
+            CloudGatewayInlineEditor()
+        }
         settingsGroup("当前账号") {
             if let account = host.account {
                 HStack(spacing: 8) {
@@ -1382,6 +1385,7 @@ private struct SkySetup:View {
                 if let kind = d.first, kind >= 20 || (kind == 3 && pilot.owner == channel) {
                     if let reply = pilot.handle(d, channel:channel, display:display(),
                         credential:SpeechGateway.deviceToken(Host.storedAccount()),
+                        server:SpeechGateway.server(for:Host.storedAccount()),
                         permission:{ [weak self] in
                             self?.authorized == true && valid() && watching() && SkyReceiver.current == nil
                         }) { try? peer.sendMic(reply) }

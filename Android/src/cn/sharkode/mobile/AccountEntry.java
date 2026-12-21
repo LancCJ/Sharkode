@@ -17,6 +17,9 @@ final class AccountEntry {
         parent.addView(new FocusTitle(app));
         method(app,parent,"邮箱登录",true,()->open(app));
         method(app,parent,"使用邮箱注册",false,()->new EmailCredentials(app).showRegister());
+        TextView gateway=app.text("Cloud 网关  ·  "+CloudEndpoint.get(app),12);
+        gateway.setTextColor(0xff696966);gateway.setSingleLine(true);gateway.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        gateway.setPadding(0,app.dp(13),0,app.dp(4));parent.addView(gateway);gateway.setOnClickListener(v->app.editCloudGateway());
         LinearLayout links=app.row(parent);
         links.setGravity(Gravity.CENTER);
         link(app,links,"隐私政策","privacy");
@@ -42,7 +45,7 @@ final class AccountEntry {
         link.setPadding(app.dp(9),app.dp(8),app.dp(9),app.dp(8));
         link.setTextColor(0xff656560);
         row.addView(link);
-        link.setOnClickListener(v->app.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://gateway.example.invalid/"+path+"/"))));
+        link.setOnClickListener(v->app.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(CloudEndpoint.get(app)+"/"+path+"/"))));
     }
 
     static void open(Main app){new EmailCredentials(app).show();}

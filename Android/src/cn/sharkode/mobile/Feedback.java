@@ -69,7 +69,7 @@ final class Feedback {
         }finally{image.recycle();}
     }
     private String post(String endpoint,RequestBody body)throws Exception{
-        Request request=new Request.Builder().url("https://gateway.example.invalid/v1/feedback"+endpoint).header("Authorization","Bearer "+app.host.voiceToken()).post(body).build();
+        Request request=new Request.Builder().url(app.host.endpoint()+"/v1/feedback"+endpoint).header("Authorization","Bearer "+app.host.voiceToken()).post(body).build();
         try(Response r=http.newCall(request).execute()){
             if(!r.isSuccessful())throw new IOException(r.code()==429?"提交较频繁，请稍后再试":r.code()==400?"请检查反馈内容和联系方式":"反馈服务暂时不可用（"+r.code()+"）");
             return r.body()==null?"":r.body().string();

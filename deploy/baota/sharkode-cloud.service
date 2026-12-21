@@ -1,0 +1,23 @@
+[Unit]
+Description=Sharkode Cloud gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sharkode-cloud
+Group=sharkode-cloud
+WorkingDirectory=/var/lib/sharkode-cloud
+EnvironmentFile=/etc/sharkode-cloud/cloud.env
+ExecStart=/opt/sharkode-cloud/bin/sharkode-cloud
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target

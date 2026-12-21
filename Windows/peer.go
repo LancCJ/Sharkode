@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"net"
 	"net/url"
 	"sharkode/peer"
 	"sync"
@@ -365,7 +366,11 @@ func (s *peerSession) signal(ctx context.Context, h *host, server string, req ma
 	if e != nil {
 		return reject("服务地址无效。")
 	}
-	p, e := peer.NewAnswerLink("stun:"+u.Hostname()+":443", args.SDP)
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	p, e := peer.NewAnswerLink("stun:"+net.JoinHostPort(u.Hostname(), port), args.SDP)
 	if e != nil {
 		return reject("直连不可用。")
 	}

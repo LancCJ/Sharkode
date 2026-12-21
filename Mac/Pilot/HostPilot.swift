@@ -898,6 +898,7 @@
     private let defaults: UserDefaults
     private let modelKey: String
     private let endpoint: URL
+    private var activeEndpoint: URL?
     private let systemAccess: () -> Bool
     private let dispatch: @MainActor (LiveControl, String) -> Void
     init(
@@ -949,6 +950,7 @@
       live?.teardown()
       live = nil
       token = nil
+      activeEndpoint = nil
       press = nil
       finalizing = false
       mode = Data()
@@ -999,7 +1001,8 @@
       if channel == owner { tick() }
     }
     private func start(
-      _ channel: UUID, _ id: Data, credential: String?, permission: @escaping () -> Bool
+      _ channel: UUID, _ id: Data, credential: String?, server: URL,
+      permission: @escaping () -> Bool
     ) -> UInt8 {
       guard allowed, systemAccess() else { return 25 }
       guard permission() else { return 4 }
@@ -1018,6 +1021,7 @@
       shortcut = control.hotkeyText
       validator = permission
       token = credential
+      activeEndpoint = server
       live = control
       owner = channel
       mode = id
@@ -1041,7 +1045,7 @@
       press = PilotPress(id: id)
       do {
         _ = try speech.start(
-          format: format, pushToTalk: true, deviceToken: token, server: endpoint,
+          format: format, pushToTalk: true, deviceToken: token, server: activeEndpoint ?? endpoint,
           words: { [weak self] text, final in
             guard let self, self.press?.id == id else { return }
             self.tick()
@@ -1080,13 +1084,14 @@
     }
     func handle(
       _ packet: Data, channel: UUID, display: String = "$main-display", credential: @autoclosure () -> String?,
+      server: URL = SpeechGateway.server,
       permission: @escaping () -> Bool
     ) -> Data? {
       guard packet.count >= 17, let code = packet.first else { return nil }
       let id = Data(packet[1..<17])
       func reply(_ kind: UInt8) -> Data { Data([kind]) + id }
       if code == 20 && packet.count == 17 {
-        let result = start(channel, id, credential: credential(), permission: permission)
+        let result = start(channel, id, credential: credential(), server: server, permission: permission)
         if result == 21 { live?.remoteDisplay(display) }
         return reply(result)
       }

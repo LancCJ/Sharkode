@@ -24,7 +24,14 @@ var messageTemplate = template.Must(template.New("mail").Parse(mailHTML))
 type letter struct{ To, Lang, Title, Body, Code, URL, Action, Foot, Unsubscribe, Leave string }
 
 func (m letter) message() ([]byte, error) {
-	return m.messageFrom("no-reply@gateway.example.invalid", "hello@gateway.example.invalid", "gateway.example.invalid")
+	siteHost := publicURLHost()
+	defaultFrom := "no-reply@gateway.example.invalid"
+	defaultReply := "hello@gateway.example.invalid"
+	if os.Getenv("SHARKODE_PUBLIC_URL") != "" {
+		defaultFrom = "no-reply@" + siteHost
+		defaultReply = "hello@" + siteHost
+	}
+	return m.messageFrom(envOr("SHARKODE_MAIL_FROM", defaultFrom), envOr("SHARKODE_MAIL_REPLY_TO", defaultReply), siteHost)
 }
 
 func (m letter) messageFrom(sender, reply, site string) ([]byte, error) {
@@ -75,7 +82,11 @@ func submitLetter(m letter) error {
 		return err
 	}
 	defer c.Close()
-	if err = c.Mail("bounces@gateway.example.invalid"); err != nil {
+	defaultBounce := "bounces@gateway.example.invalid"
+	if os.Getenv("SHARKODE_PUBLIC_URL") != "" {
+		defaultBounce = "bounces@" + publicURLHost()
+	}
+	if err = c.Mail(envOr("SHARKODE_MAIL_BOUNCE_FROM", defaultBounce)); err != nil {
 		return err
 	}
 	if err = c.Rcpt(m.To); err != nil {

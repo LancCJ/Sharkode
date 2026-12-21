@@ -1,0 +1,51 @@
+# Add as a new Baota site/vhost file after replacing these placeholders.
+# Keep the existing Nginx vhost files unchanged.
+server {
+    listen 8443 ssl;
+    server_name cloud.lanccyan.cn;
+
+    ssl_certificate     <FULLCHAIN_CERT_PATH>;
+    ssl_certificate_key <PRIVATE_KEY_PATH>;
+
+    location = /manage {
+        return 301 /manage/;
+    }
+
+    # The admin handler accepts requests only when its upstream Host is loopback.
+    location ^~ /manage/ {
+        proxy_pass http://127.0.0.1:48701/;
+        proxy_set_header Host 127.0.0.1:48701;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    # Admin console assets are served from this release's dedicated directory.
+    location = /admin-style.css {
+        alias /opt/sharkode-cloud/web/admin-style.css;
+    }
+    location ^~ /console-kit/ {
+        alias /opt/sharkode-cloud/web/console-kit/;
+    }
+    location ^~ /media/ {
+        alias /opt/sharkode-cloud/web/media/;
+    }
+
+    # WebSocket speech endpoint.
+    location = /v1/speech/live {
+        proxy_pass http://127.0.0.1:48700;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 300s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:48700;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}

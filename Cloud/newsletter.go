@@ -15,8 +15,6 @@ import (
 
 var validCampaign = regexp.MustCompile(`^(dy|red|x)-0[1-4]$`)
 
-const siteURL = "https://legacy.example.invalid"
-
 type subscriber struct {
 	Email, Lang, State, Nonce, Source       string
 	Requested, Confirmed, Submitted, Failed int64
@@ -34,7 +32,7 @@ type campaign struct {
 
 func (g *gateway) subscriptionLink(id string, s subscriber, op string) string {
 	token := encode.EncodeToString(g.mailMAC("newsletter/"+op, id+"/"+s.Nonce))
-	return siteURL + "/v1/newsletter/" + op + "?id=" + url.QueryEscape(id) + "&token=" + token
+	return configuredPublicURL() + "/v1/newsletter/" + op + "?id=" + url.QueryEscape(id) + "&token=" + token
 }
 
 func (g *gateway) newsletter(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +152,7 @@ func (g *gateway) newsletterPage(w http.ResponseWriter, r *http.Request) {
 	writeMailPage(w, text, true)
 }
 
-var actionPage = template.Must(template.New("action").Parse(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sharkode</title><style>body{background:#f8f7f2;color:#222;font:16px system-ui;max-width:440px;margin:20vh auto;padding:24px}strong{font:italic bold 32px Georgia}h1{font-size:22px;margin:32px 0}button,a{font:inherit;color:white;background:#20231f;padding:12px 22px;border:0;border-radius:30px;text-decoration:none}</style><strong>Sharkode</strong>{{if .Form}}<form method="post"><p><button>{{.Text}}</button></p></form>{{else}}<h1>{{.Text}}</h1><a href="/">gateway.example.invalid</a>{{end}}</html>`))
+var actionPage = template.Must(template.New("action").Parse(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sharkode</title><style>body{background:#f8f7f2;color:#222;font:16px system-ui;max-width:440px;margin:20vh auto;padding:24px}strong{font:italic bold 32px Georgia}h1{font-size:22px;margin:32px 0}button,a{font:inherit;color:white;background:#20231f;padding:12px 22px;border:0;border-radius:30px;text-decoration:none}</style><strong>Sharkode</strong>{{if .Form}}<form method="post"><p><button>{{.Text}}</button></p></form>{{else}}<h1>{{.Text}}</h1><a href="{{.Site}}">{{.Site}}</a>{{end}}</html>`))
 
 func writeMailPage(w http.ResponseWriter, text string, form bool) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -163,7 +161,8 @@ func writeMailPage(w http.ResponseWriter, text string, form bool) {
 	actionPage.Execute(w, struct {
 		Text string
 		Form bool
-	}{text, form})
+		Site string
+	}{text, form, configuredPublicURL()})
 }
 
 func (g *gateway) mailAdmin(w http.ResponseWriter, r *http.Request) {

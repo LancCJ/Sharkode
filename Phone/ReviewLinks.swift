@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum ReviewLinks {
-    static let websiteHost = "gateway.example.invalid"
-    static let website = URL(string: "https://" + websiteHost + "/")!
-    static let privacy = website.appendingPathComponent("privacy", isDirectory: true)
-    static let support = website.appendingPathComponent("support", isDirectory: true)
+    static var websiteHost: String { CloudGatewaySettings.endpoint.host }
+    static var website: URL { URL(string: CloudGatewaySettings.endpoint.address + "/")! }
+    static var privacy: URL { website.appendingPathComponent("privacy", isDirectory: true) }
+    static var support: URL { website.appendingPathComponent("support", isDirectory: true) }
     static let terms = URL(string:"https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
     static let subscriptions = URL(string:"https://apps.apple.com/account/subscriptions")!
 }
@@ -36,10 +36,10 @@ struct CloudVoiceConsent:View {
     @AppStorage private var allowed:Bool
     @State private var confirming=false
     static func key(_ account: CloudAccount) -> String {
-        // Keep the existing consent preference when the production endpoint changes.
+        // Keep the existing consent preference for the original production account.
         let migrated = account.port == 443 && account.serviceHost == SharkodeService.activeHost
-        let host = migrated ? SharkodeService.previousHost : account.serviceHost
-        return "liveAliyunSpeechConsent.v1." + SentHistory.digest(host + "/" + account.username)
+        let endpoint = migrated ? SharkodeService.previousHost : account.serviceAuthority
+        return "liveAliyunSpeechConsent.v1." + SentHistory.digest(endpoint + "/" + account.username)
     }
     init(account:CloudAccount){self.account=account;_allowed=AppStorage(wrappedValue:false,Self.key(account))}
     var body:some View {

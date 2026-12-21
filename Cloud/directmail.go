@@ -61,14 +61,14 @@ func (g *gateway) sendDirectCode(m letter) error {
 	return g.sendTransactionalMail(m)
 }
 func (g *gateway) sendTransactionalMail(m letter) error {
-	if m.Unsubscribe != "" || normalizedEmail(m.To) == "" || (m.Code == "" && !strings.HasPrefix(m.URL, siteURL+"/v1/newsletter/confirm?")) {
+	if m.Unsubscribe != "" || normalizedEmail(m.To) == "" || (m.Code == "" && !strings.HasPrefix(m.URL, configuredPublicURL()+"/v1/newsletter/confirm?")) {
 		return errors.New("invalid transactional letter")
 	}
 	pass, limit, err := dmSettings()
 	if err != nil {
 		return err
 	}
-	data, err := m.messageFrom(dmSender, dmReply, "legacy.example.invalid")
+	data, err := m.messageFrom(envOr("SHARKODE_OTP_SENDER", dmSender), envOr("SHARKODE_OTP_REPLY_TO", dmReply), publicURLHost())
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,8 @@ func (g *gateway) sendTransactionalMail(m letter) error {
 		return err
 	}
 	defer c.Close()
-	if err = c.Auth(smtp.PlainAuth("", dmSender, pass, dmHost)); err != nil {
+	sender := envOr("SHARKODE_OTP_SENDER", dmSender)
+	if err = c.Auth(smtp.PlainAuth("", sender, pass, dmHost)); err != nil {
 		return err
 	}
 	if limit > 0 {
@@ -93,7 +94,7 @@ func (g *gateway) sendTransactionalMail(m letter) error {
 			return err
 		}
 	}
-	if err = c.Mail(dmSender); err != nil {
+	if err = c.Mail(sender); err != nil {
 		return err
 	}
 	if err = c.Rcpt(m.To); err != nil {

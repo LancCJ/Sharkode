@@ -88,7 +88,7 @@ final class DirectPreview {
         }
         private peer.Link create(String preference,boolean retry)throws Exception{
             check();
-            String stun="stun:gateway.example.invalid:443";
+            String stun=CloudEndpoint.stunAddress(host.endpoint());
             peer.Link peer=Peer.newViewerLink(stun,scope,preference,retry);
             viewer=peer;
             try{

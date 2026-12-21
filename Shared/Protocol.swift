@@ -216,6 +216,11 @@ enum SharkodeService {
 
 struct Pairing: Codable {
     var serviceHost: String { SharkodeService.host(host, port: port) }
+    var serviceAuthority: String {
+        let address = serviceHost
+        let authorityHost = address.contains(":") && !address.hasPrefix("[") ? "[" + address + "]" : address
+        return authorityHost + ":" + String(port)
+    }
     let host: String
     let port: UInt16
     let secret: Data
